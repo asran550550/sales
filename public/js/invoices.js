@@ -120,6 +120,9 @@ const InvoicesManager = {
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
                 </button>
               ` : ''}
+              <button class="btn btn-sm btn-danger" onclick="InvoicesManager.deleteInvoice(${inv.id})" title="حذف الفاتورة نهائياً">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14H6L5 6"></path><path d="M8 6V4h8v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+              </button>
             </div>
           </td>
         </tr>
@@ -194,6 +197,35 @@ const InvoicesManager = {
     } catch (err) {
       console.error(err);
       App.toast(err.message || 'تعذر استرجاع الفاتورة', 'error');
+    }
+  },
+
+  async deleteInvoice(id) {
+    const invoice = await db.getById('invoices', id);
+    if (!invoice) {
+      App.toast('الفاتورة غير موجودة', 'error');
+      return;
+    }
+
+    const stockMessage = invoice.status === 'refunded'
+      ? 'لن يؤثر الحذف على المخزون لأن الفاتورة مسترجعة مسبقاً.'
+      : 'سيتم إرجاع كميات الأصناف إلى المخزون قبل حذف الفاتورة.';
+
+    if (!confirm(`هل تريد حذف الفاتورة ${invoice.invoiceNumber} نهائياً؟\n${stockMessage}\nلا يمكن التراجع عن هذا الإجراء.`)) {
+      return;
+    }
+
+    try {
+      await db.deleteInvoice(id);
+      App.toast('تم حذف الفاتورة بنجاح', 'success');
+      await this.render();
+      if (window.ProductsManager) await ProductsManager.render();
+      if (window.POS) await POS.refreshCatalog();
+      if (window.InventoryManager) await InventoryManager.render();
+      if (window.App) await App.updateDashboard();
+    } catch (err) {
+      console.error(err);
+      App.toast(err.message || 'تعذر حذف الفاتورة', 'error');
     }
   }
 };

@@ -539,6 +539,49 @@ class CosmeticsDB {
     });
   }
 
+  async deleteInvoice(invoiceId) {
+    await this._ensureDb();
+
+    if (this.useApi) {
+      const res = await fetch(`/api/invoices/${invoiceId}`, {
+        method: 'DELETE'
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'تعذر حذف الفاتورة');
+      }
+      return await res.json();
+    }
+
+    const invoice = await this.getById('invoices', invoiceId);
+    if (!invoice) throw new Error('الفاتورة غير موجودة');
+
+    const tx = this.db.transaction(['products', 'invoices'], 'readwrite');
+    const prodStore = tx.objectStore('products');
+    const invStore = tx.objectStore('invoices');
+
+    if (invoice.status !== 'refunded') {
+      for (const it of (invoice.items || [])) {
+        const req = prodStore.get(it.productId);
+        req.onsuccess = () => {
+          const prod = req.result;
+          if (prod) {
+            prod.stockUnits = (prod.stockUnits || 0) + (Number(it.quantity) || 0);
+            prod.updatedAt = new Date().toISOString();
+            prodStore.put(prod);
+          }
+        };
+      }
+    }
+
+    invStore.delete(Number(invoiceId) || invoiceId);
+
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve({ success: true });
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
   // --- Backup & Restore ---
   async exportFullBackup() {
     await this._ensureDb();

@@ -509,6 +509,25 @@ module.exports = async (req, res) => {
         return res.json(result.rows.map(r => formatRow(r, ['items'])));
       }
 
+      // Permanently delete invoice
+      if (req.method === 'DELETE' && idOrSub) {
+        const invRes = await client.execute({ sql: "SELECT * FROM invoices WHERE id = ?", args: [Number(idOrSub)] });
+        if (invRes.rows.length === 0) return res.status(404).json({ error: 'الفاتورة غير موجودة' });
+        const inv = formatRow(invRes.rows[0], ['items']);
+
+        if (inv.status !== 'refunded') {
+          for (const it of (inv.items || [])) {
+            await client.execute({
+              sql: "UPDATE products SET stockUnits = stockUnits + ?, updatedAt = ? WHERE id = ?",
+              args: [Number(it.quantity) || 0, new Date().toISOString(), it.productId]
+            });
+          }
+        }
+
+        await client.execute({ sql: "DELETE FROM invoices WHERE id = ?", args: [Number(idOrSub)] });
+        return res.json({ success: true });
+      }
+
       // Refund invoice
       if (req.method === 'POST' && idOrSub && subAction === 'refund') {
         const invRes = await client.execute({ sql: "SELECT * FROM invoices WHERE id = ?", args: [Number(idOrSub)] });
