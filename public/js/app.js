@@ -10,6 +10,7 @@ const App = {
     this.bindNavigation();
     this.bindModals();
     this.bindMobileDrawer();
+    this.initBrowserHistory();
 
     // Remove obsolete seed demo button if present in stale cache
     const staleSeedBtn = document.getElementById('btn-topbar-seed');
@@ -45,6 +46,17 @@ const App = {
   },
 
   bindNavigation() {
+    window.addEventListener('popstate', () => {
+      document.querySelectorAll('.modal-backdrop.open').forEach(modal => {
+        modal.classList.remove('open');
+      });
+
+      const hash = window.location.hash;
+      const match = hash.match(/^#tab=([a-z-]+)$/);
+      const tabId = match ? match[1] : 'dashboard';
+      this.switchTab(tabId, false);
+    });
+
     // Desktop sidebar navigation
     const navItems = document.querySelectorAll('.nav-item');
     navItems.forEach(item => {
@@ -74,8 +86,22 @@ const App = {
     }
   },
 
-  switchTab(tabId) {
+  initBrowserHistory() {
+    const match = window.location.hash.match(/^#tab=([a-z-]+)$/);
+    const initialTab = match ? match[1] : 'dashboard';
+    history.replaceState({ appTab: initialTab }, '', `#tab=${initialTab}`);
+    history.pushState({ appTab: initialTab }, '', `#tab=${initialTab}`);
+  },
+
+  switchTab(tabId, addHistory = true) {
     this.currentTab = tabId;
+
+    if (addHistory) {
+      const nextUrl = `#tab=${tabId}`;
+      if (window.location.hash !== nextUrl) {
+        history.pushState({ appTab: tabId }, '', nextUrl);
+      }
+    }
 
     // Update active class on desktop sidebar nav
     document.querySelectorAll('.nav-item').forEach(item => {
@@ -435,7 +461,7 @@ const App = {
 // Register Service Worker for mobile offline PWA with proactive update check
 if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=2.9').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=3.0').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });
