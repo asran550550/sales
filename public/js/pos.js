@@ -351,7 +351,8 @@ const POS = {
     const config = (await db.getSetting('appConfig')) || {};
     const curr = config.currency || 'ج.م';
     const printArea = document.getElementById('print-area');
-    if (!printArea) return;
+    const previewArea = document.getElementById('print-preview-area');
+    if (!printArea || !previewArea) return;
 
     const dateStr = new Date(invoice.date).toLocaleString('ar-EG');
     const paymentMethodText = {
@@ -361,7 +362,7 @@ const POS = {
       credit: 'آجل'
     }[invoice.paymentMethod] || invoice.paymentMethod;
 
-    printArea.innerHTML = `
+    const receiptHtml = `
       <div class="receipt-thermal">
         <div class="rc-header">
           <div class="rc-title">${config.storeName || 'مستحضرات تجميل'}</div>
@@ -437,6 +438,24 @@ const POS = {
       </div>
     `;
 
-    window.print();
+    printArea.innerHTML = receiptHtml;
+    previewArea.innerHTML = receiptHtml;
+
+    if (!history.state || !history.state.printPreview) {
+      history.pushState({ printPreview: true }, '', location.href);
+    }
+
+    App.openModal('modal-print-preview');
+  },
+
+  closePrintPreview() {
+    App.closeModal('modal-print-preview');
+    if (history.state && history.state.printPreview) {
+      history.back();
+    }
+  },
+
+  printPreviewReceipt() {
+    setTimeout(() => window.print(), 50);
   }
 };

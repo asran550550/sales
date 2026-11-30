@@ -1110,6 +1110,16 @@ svg {
   display: none;
 }
 
+.print-preview-shell {
+  width: 78mm;
+  max-width: 100%;
+  margin: 0 auto;
+  background: white;
+  border-radius: 4px;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
+  direction: rtl;
+}
+
 @media print {
   body * {
     visibility: hidden;

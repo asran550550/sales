@@ -174,6 +174,13 @@ const App = {
   },
 
   bindModals() {
+    window.addEventListener('popstate', () => {
+      const printModal = document.getElementById('modal-print-preview');
+      if (printModal && printModal.classList.contains('open')) {
+        this.closeModal(printModal.id);
+      }
+    });
+
     // Backdrop close
     document.querySelectorAll('.modal-backdrop').forEach(modal => {
       modal.addEventListener('click', (e) => {

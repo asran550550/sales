@@ -3140,6 +3140,23 @@ svg {
     </div>
   </div>
 
+  <!-- Modal: In-App Receipt Print Preview -->
+  <div id="modal-print-preview" class="modal-backdrop">
+    <div class="modal-dialog" style="max-width:420px;">
+      <div class="modal-header">
+        <h3>معاينة إيصال الطباعة</h3>
+        <button type="button" class="modal-close" onclick="POS.closePrintPreview()">&times;</button>
+      </div>
+      <div class="modal-body" style="background:#eef2f7; max-height:70vh; overflow-y:auto;">
+        <div id="print-preview-area" class="print-preview-shell"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="POS.closePrintPreview()">إغلاق</button>
+        <button type="button" class="btn btn-primary" onclick="POS.printPreviewReceipt()">طباعة الآن</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal 8: Mobile Connection Guide (طريقة تشغيل الموبايل) -->
   <div id="modal-mobile-guide" class="modal-backdrop">
     <div class="modal-dialog modal-lg">
