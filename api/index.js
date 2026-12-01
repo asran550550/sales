@@ -100,6 +100,9 @@ async function ensureTables() {
       total REAL,
       totalCost REAL,
       netProfit REAL,
+      salesRepId INTEGER,
+      salesRepName TEXT,
+      commissionAmount REAL,
       status TEXT,
       notes TEXT
     );
@@ -111,6 +114,34 @@ async function ensureTables() {
       value TEXT
     );
   `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS sales_reps (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT UNIQUE,
+      name TEXT NOT NULL,
+      phone TEXT,
+      active INTEGER DEFAULT 1,
+      notes TEXT,
+      createdAt TEXT,
+      updatedAt TEXT
+    );
+  `);
+
+  for (const columnSql of [
+    "ALTER TABLE invoices ADD COLUMN salesRepId INTEGER",
+    "ALTER TABLE invoices ADD COLUMN salesRepName TEXT",
+    "ALTER TABLE invoices ADD COLUMN commissionAmount REAL"
+  ]) {
+    try {
+      await client.execute(columnSql);
+    } catch (err) {
+      const message = String(err.message || '').toLowerCase();
+      if (!message.includes('duplicate column')) {
+        throw err;
+      }
+    }
+  }
 
   // Check if initial settings exist
   const setRes = await client.execute({ sql: "SELECT * FROM settings WHERE key = 'appConfig'", args: [] });
@@ -502,6 +533,40 @@ module.exports = async (req, res) => {
       }
     }
 
+    // --- SALES REPS ---
+    if (resource === 'sales-reps' || resource === 'salesReps') {
+      if (req.method === 'GET') {
+        const result = await client.execute("SELECT * FROM sales_reps ORDER BY name ASC");
+        return res.json(result.rows);
+      }
+
+      if (req.method === 'POST') {
+        const r = req.body;
+        const resInsert = await client.execute({
+          sql: `INSERT INTO sales_reps (code, name, phone, active, notes, createdAt, updatedAt)
+                VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          args: [r.code || '', r.name, r.phone || '', r.active !== false ? 1 : 0, r.notes || '', new Date().toISOString(), new Date().toISOString()]
+        });
+        const created = await client.execute({ sql: "SELECT * FROM sales_reps WHERE id = ?", args: [Number(resInsert.lastInsertRowid)] });
+        return res.status(201).json(created.rows[0]);
+      }
+
+      if (req.method === 'PUT' && idOrSub) {
+        const r = req.body;
+        await client.execute({
+          sql: `UPDATE sales_reps SET code=?, name=?, phone=?, active=?, notes=?, updatedAt=? WHERE id=?`,
+          args: [r.code || '', r.name, r.phone || '', r.active !== false ? 1 : 0, r.notes || '', new Date().toISOString(), Number(idOrSub)]
+        });
+        const updated = await client.execute({ sql: "SELECT * FROM sales_reps WHERE id = ?", args: [Number(idOrSub)] });
+        return res.json(updated.rows[0]);
+      }
+
+      if (req.method === 'DELETE' && idOrSub) {
+        await client.execute({ sql: "DELETE FROM sales_reps WHERE id = ?", args: [Number(idOrSub)] });
+        return res.json({ success: true });
+      }
+    }
+
     // --- INVOICES ---
     if (resource === 'invoices') {
       if (req.method === 'GET') {
@@ -553,7 +618,7 @@ module.exports = async (req, res) => {
 
       // Create invoice
       if (req.method === 'POST') {
-        const { items, customerName, customerPhone, paymentMethod, discount = 0, taxAmount = 0, notes = '' } = req.body;
+        const { items, customerName, customerPhone, paymentMethod, discount = 0, taxAmount = 0, notes = '', salesRepId = null, salesRepName = '' } = req.body;
         if (!items || items.length === 0) return res.status(400).json({ error: 'لا توجد أصناف في الفاتورة' });
 
         const prodsRes = await client.execute("SELECT * FROM products");
@@ -597,6 +662,7 @@ module.exports = async (req, res) => {
 
         const total = Math.max(0, subtotal - discount + (taxAmount || 0));
         const netProfit = total - totalCost;
+        const commissionAmount = salesRepId ? Math.max(0, netProfit * 0.10) : 0;
 
         // Deduct products
         for (const it of items) {
@@ -608,9 +674,9 @@ module.exports = async (req, res) => {
 
         // Insert invoice
         const insRes = await client.execute({
-          sql: `INSERT INTO invoices (invoiceNumber, date, customerName, customerPhone, paymentMethod, items, subtotal, discount, taxAmount, total, totalCost, netProfit, status, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [invoiceNumber, new Date().toISOString(), customerName || 'عميل نقدي', customerPhone || '', paymentMethod || 'cash', JSON.stringify(finalItems), subtotal, discount, taxAmount, total, totalCost, netProfit, 'completed', notes]
+          sql: `INSERT INTO invoices (invoiceNumber, date, customerName, customerPhone, paymentMethod, items, subtotal, discount, taxAmount, total, totalCost, netProfit, salesRepId, salesRepName, commissionAmount, status, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [invoiceNumber, new Date().toISOString(), customerName || 'عميل نقدي', customerPhone || '', paymentMethod || 'cash', JSON.stringify(finalItems), subtotal, discount, taxAmount, total, totalCost, netProfit, salesRepId ? Number(salesRepId) : null, salesRepName || '', commissionAmount, 'completed', notes]
         });
 
         // Update config
@@ -659,12 +725,13 @@ module.exports = async (req, res) => {
     // --- BACKUP ---
     if (resource === 'backup') {
       if (idOrSub === 'export') {
-        const [mats, prods, prodsLog, invs, sets] = await Promise.all([
+        const [mats, prods, prodsLog, invs, sets, reps] = await Promise.all([
           client.execute("SELECT * FROM materials"),
           client.execute("SELECT * FROM products"),
           client.execute("SELECT * FROM production"),
           client.execute("SELECT * FROM invoices"),
-          client.execute("SELECT * FROM settings")
+          client.execute("SELECT * FROM settings"),
+          client.execute("SELECT * FROM sales_reps")
         ]);
 
         return res.json({
@@ -676,7 +743,8 @@ module.exports = async (req, res) => {
             products: prods.rows.map(r => formatRow(r, ['ingredients'])),
             production: prodsLog.rows.map(r => formatRow(r, ['deductedMaterials'])),
             invoices: invs.rows.map(r => formatRow(r, ['items'])),
-            settings: sets.rows.map(r => ({ key: r.key, value: JSON.parse(r.value) }))
+            settings: sets.rows.map(r => ({ key: r.key, value: JSON.parse(r.value) })),
+            salesReps: reps.rows
           }
         });
       }
@@ -691,12 +759,14 @@ module.exports = async (req, res) => {
         await client.execute("DELETE FROM production");
         await client.execute("DELETE FROM invoices");
         await client.execute("DELETE FROM settings");
+        await client.execute("DELETE FROM sales_reps");
 
         const materials = Array.isArray(rawData.materials) ? rawData.materials : [];
         const products = Array.isArray(rawData.products) ? rawData.products : [];
         const production = Array.isArray(rawData.production) ? rawData.production : [];
         const invoices = Array.isArray(rawData.invoices) ? rawData.invoices : [];
         const settings = Array.isArray(rawData.settings) ? rawData.settings : (rawData.settings && typeof rawData.settings === 'object' && !rawData.settings.error ? Object.entries(rawData.settings).map(([k, v]) => ({ key: k, value: v })) : []);
+        const salesReps = Array.isArray(rawData.salesReps) ? rawData.salesReps : [];
 
         for (const m of materials) {
           await client.execute({
@@ -727,9 +797,9 @@ module.exports = async (req, res) => {
         for (const i of invoices) {
           const itStr = typeof i.items === 'string' ? i.items : JSON.stringify(i.items || []);
           await client.execute({
-            sql: `INSERT OR REPLACE INTO invoices (id, invoiceNumber, date, customerName, customerPhone, paymentMethod, items, subtotal, discount, taxAmount, total, totalCost, netProfit, status, notes)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            args: [i.id, i.invoiceNumber, i.date || new Date().toISOString(), i.customerName, i.customerPhone, i.paymentMethod, itStr, i.subtotal, i.discount, i.taxAmount, i.total, i.totalCost, i.netProfit, i.status, i.notes]
+            sql: `INSERT OR REPLACE INTO invoices (id, invoiceNumber, date, customerName, customerPhone, paymentMethod, items, subtotal, discount, taxAmount, total, totalCost, netProfit, salesRepId, salesRepName, commissionAmount, status, notes)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            args: [i.id, i.invoiceNumber, i.date || new Date().toISOString(), i.customerName, i.customerPhone, i.paymentMethod, itStr, i.subtotal, i.discount, i.taxAmount, i.total, i.totalCost, i.netProfit, i.salesRepId || null, i.salesRepName || '', i.commissionAmount || 0, i.status, i.notes]
           });
         }
 
@@ -741,6 +811,14 @@ module.exports = async (req, res) => {
               args: [s.key, valStr]
             });
           }
+        }
+
+        for (const rep of salesReps) {
+          await client.execute({
+            sql: `INSERT OR REPLACE INTO sales_reps (id, code, name, phone, active, notes, createdAt, updatedAt)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            args: [rep.id, rep.code || '', rep.name, rep.phone || '', rep.active !== false ? 1 : 0, rep.notes || '', rep.createdAt || new Date().toISOString(), rep.updatedAt || new Date().toISOString()]
+          });
         }
 
         return res.json({ success: true });

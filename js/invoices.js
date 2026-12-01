@@ -56,7 +56,7 @@ const InvoicesManager = {
     if (filtered.length === 0) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="9" style="text-align:center; padding: 2.5rem; color:var(--text-muted);">
+          <td colspan="10" style="text-align:center; padding: 2.5rem; color:var(--text-muted);">
             لا توجد فواتير مطابقة
           </td>
         </tr>
@@ -103,6 +103,9 @@ const InvoicesManager = {
           </td>
           <td><span class="badge badge-secondary">${paymentText}</span></td>
           <td>
+            ${inv.salesRepName ? `<strong>${inv.salesRepName}</strong><div style="font-size:.72rem;color:var(--success);">عمولة: ${(inv.status === 'refunded' ? 0 : (Number(inv.commissionAmount) >= 0 ? Number(inv.commissionAmount) : Math.max(0, (Number(inv.netProfit) || 0) * 0.10))).toFixed(2)} ${curr}</div>` : '<span class="badge badge-secondary">بدون مندوب</span>'}
+          </td>
+          <td>
             <span class="badge ${isRefunded ? 'badge-danger' : 'badge-success'}">
               ${isRefunded ? 'مسترجعة' : 'مكتملة'}
             </span>
@@ -146,6 +149,11 @@ const InvoicesManager = {
     document.getElementById('inv-detail-status').innerHTML = inv.status === 'refunded' 
       ? '<span class="badge badge-danger">فاتورة مسترجعة وملغية</span>' 
       : '<span class="badge badge-success">فاتورة مكتملة</span>';
+    const commission = inv.status === 'refunded' ? 0 :
+      (Number(inv.commissionAmount) >= 0 ? Number(inv.commissionAmount) : Math.max(0, (Number(inv.netProfit) || 0) * 0.10));
+    document.getElementById('inv-detail-customer').textContent =
+      `${inv.customerName} ${inv.customerPhone ? '(' + inv.customerPhone + ')' : ''}` +
+      (inv.salesRepName ? ` — مندوب: ${inv.salesRepName} — العمولة: ${commission.toFixed(2)} ${curr}` : ' — بدون مندوب');
 
     const tbody = document.getElementById('inv-detail-items');
     tbody.innerHTML = (inv.items || []).map(it => `

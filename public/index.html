@@ -12,7 +12,7 @@
   
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#c98860">
-  <link rel="stylesheet" href="css/style.css?v=3.0">
+  <link rel="stylesheet" href="css/style.css?v=3.1">
   <style>
 /* ==========================================================================
    RoseCosmetics - Luxury Cosmetic Manufacturing & Sales System
@@ -1683,6 +1683,16 @@ svg {
           <span>سجل الفواتير</span>
         </a>
 
+        <a class="nav-item" data-tab="sales-reps">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="8.5" cy="7" r="4"></circle>
+            <line x1="20" y1="8" x2="20" y2="14"></line>
+            <line x1="23" y1="11" x2="17" y2="11"></line>
+          </svg>
+          <span>مندوبو المبيعات</span>
+        </a>
+
         <a class="nav-item" data-tab="inventory">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="20" x2="18" y2="10"></line>
@@ -2110,6 +2120,7 @@ svg {
                     <th>صافي القيمة</th>
                     <th>صافي الربح</th>
                     <th>الدفع</th>
+                    <th>مندوب المبيعات</th>
                     <th>الحالة</th>
                     <th>إجراءات</th>
                   </tr>
@@ -2123,7 +2134,42 @@ svg {
         </section>
 
         <!-- ==========================================
-             TAB 6: INVENTORY & VALUATION
+             TAB 6: SALES REPS
+             ========================================== -->
+        <section id="tab-sales-reps" class="tab-pane">
+          <div class="card">
+            <div class="toolbar">
+              <div>
+                <h3 style="margin:0;">مندوبو المبيعات</h3>
+                <span id="sales-reps-count" class="badge badge-secondary">0 مندوب</span>
+              </div>
+              <button id="btn-add-sales-rep" class="btn btn-primary">
+                <span>+</span> إضافة مندوب
+              </button>
+            </div>
+            <div class="table-responsive">
+              <table class="custom-table">
+                <thead>
+                  <tr>
+                    <th>الكود</th>
+                    <th>الاسم</th>
+                    <th>الهاتف</th>
+                    <th>عدد الفواتير</th>
+                    <th>إجمالي المبيعات</th>
+                    <th>صافي الربح</th>
+                    <th>عمولته 10%</th>
+                    <th>الحالة</th>
+                    <th>إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="sales-reps-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==========================================
+             TAB 7: INVENTORY & VALUATION
              ========================================== -->
         <section id="tab-inventory" class="tab-pane">
           
@@ -3040,6 +3086,13 @@ svg {
         </div>
 
         <div class="form-group">
+          <label class="form-label">مندوب المبيعات (اختياري)</label>
+          <select id="checkout-sales-rep" class="form-control">
+            <option value="">بدون مندوب مبيعات</option>
+          </select>
+        </div>
+
+        <div class="form-group">
           <label class="form-label">ملاحظات الفاتورة</label>
           <input type="text" id="checkout-notes" class="form-control" placeholder="طلب أونلاين، هدية مجانية...">
         </div>
@@ -3154,6 +3207,46 @@ svg {
         <button type="button" class="btn btn-secondary" onclick="POS.closePrintPreview()">إغلاق</button>
         <button type="button" class="btn btn-primary" onclick="POS.printPreviewReceipt()">طباعة الآن</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Sales Representative -->
+  <div id="modal-sales-rep" class="modal-backdrop">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="sales-rep-modal-title">إضافة مندوب مبيعات</h3>
+        <button class="modal-close">&times;</button>
+      </div>
+      <form id="form-sales-rep">
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">كود المندوب</label>
+              <input type="text" id="sales-rep-code" class="form-control" placeholder="مثال: REP-001">
+            </div>
+            <div class="form-group">
+              <label class="form-label">اسم المندوب *</label>
+              <input type="text" id="sales-rep-name" class="form-control" required placeholder="اسم الموظف">
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">رقم الهاتف</label>
+            <input type="text" id="sales-rep-phone" class="form-control" placeholder="01xxxxxxxxx">
+          </div>
+          <div class="form-group">
+            <label class="form-label">ملاحظات</label>
+            <textarea id="sales-rep-notes" class="form-control" rows="3"></textarea>
+          </div>
+          <label style="display:flex;align-items:center;gap:.5rem;">
+            <input type="checkbox" id="sales-rep-active" checked>
+            مندوب نشط
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-modal-close>إلغاء</button>
+          <button type="submit" class="btn btn-primary">حفظ المندوب</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -3404,13 +3497,14 @@ svg {
   <div id="toast-container"></div>
 
   <!-- Scripts -->
-  <script src="js/db.js?v=3.0"></script>
-  <script src="js/materials.js?v=3.0"></script>
-  <script src="js/products.js?v=3.0"></script>
-  <script src="js/pos.js?v=3.0"></script>
-  <script src="js/invoices.js?v=3.0"></script>
-  <script src="js/inventory.js?v=3.0"></script>
-  <script src="js/settings.js?v=3.0"></script>
-  <script src="js/app.js?v=3.0"></script>
+  <script src="js/db.js?v=3.1"></script>
+  <script src="js/materials.js?v=3.1"></script>
+  <script src="js/products.js?v=3.1"></script>
+  <script src="js/pos.js?v=3.1"></script>
+  <script src="js/invoices.js?v=3.1"></script>
+  <script src="js/inventory.js?v=3.1"></script>
+  <script src="js/sales-reps.js?v=3.1"></script>
+  <script src="js/settings.js?v=3.1"></script>
+  <script src="js/app.js?v=3.1"></script>
 </body>
 </html>

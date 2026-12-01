@@ -25,6 +25,7 @@ const App = {
     await POS.init();
     await InvoicesManager.init();
     await InventoryManager.init();
+    await SalesRepsManager.init();
     await SettingsManager.init();
 
     // Check if products exist, otherwise seed immediately and re-render
@@ -132,6 +133,7 @@ const App = {
       materials: { title: 'المواد الخام بالجرام', sub: 'إدارة وتتبع رصيد الخامات وتكلفتها بالجرام والكيلو' },
       products: { title: 'المنتجات والتصنيع (BOM)', sub: 'تركيبات المستحضرات، حساب التكلفة، وهامش الربح والإنتاج' },
       invoices: { title: 'سجل الفواتير والمبيعات', sub: 'متابعة الفواتير السابقة، الطباعة، ومرتجعات المبيعات' },
+      'sales-reps': { title: 'مندوبو المبيعات والعمولات', sub: 'إدارة الموظفين وحساب عمولة 10% من صافي ربح الفواتير' },
       inventory: { title: 'المخزون والجرد المالي', sub: 'جرد الخامات والمنتجات وقيمتها السوقية وتنبيهات النواقص' },
       settings: { title: 'إعدادات النظام والنسخ الاحتياطي', sub: 'تخصيص المتجر، تصدير واسترجاع قاعدة البيانات في المتصفح' }
     };
@@ -149,6 +151,7 @@ const App = {
     if (tabId === 'materials') MaterialsManager.render();
     if (tabId === 'products') ProductsManager.render();
     if (tabId === 'invoices') InvoicesManager.render();
+    if (tabId === 'sales-reps') SalesRepsManager.render();
   },
 
   bindMobileDrawer() {
@@ -461,7 +464,7 @@ const App = {
 // Register Service Worker for mobile offline PWA with proactive update check
 if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=3.0').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=3.1').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

@@ -5,7 +5,7 @@
  */
 
 const DB_NAME = 'RoseCosmeticsDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 class CosmeticsDB {
   constructor() {
@@ -84,6 +84,12 @@ class CosmeticsDB {
         // Settings & Meta Store (الإعدادات)
         if (!db.objectStoreNames.contains('settings')) {
           db.createObjectStore('settings', { keyPath: 'key' });
+        }
+
+        if (!db.objectStoreNames.contains('salesReps')) {
+          const repStore = db.createObjectStore('salesReps', { keyPath: 'id', autoIncrement: true });
+          repStore.createIndex('name', 'name', { unique: false });
+          repStore.createIndex('phone', 'phone', { unique: false });
         }
       };
 
@@ -415,7 +421,7 @@ class CosmeticsDB {
       }
       return await res.json();
     }
-    const { items, customerName, customerPhone, paymentMethod, discount = 0, taxAmount = 0, notes = '' } = invoiceData;
+    const { items, customerName, customerPhone, paymentMethod, discount = 0, taxAmount = 0, notes = '', salesRepId = null, salesRepName = '' } = invoiceData;
 
     if (!items || items.length === 0) {
       throw new Error('لا توجد أصناف في الفاتورة');
@@ -461,6 +467,7 @@ class CosmeticsDB {
 
     const total = Math.max(0, subtotal - discount + (taxAmount || 0));
     const netProfit = total - totalCost;
+    const commissionAmount = salesRepId ? Math.max(0, netProfit * 0.10) : 0;
 
     const invoiceRecord = {
       invoiceNumber,
@@ -475,6 +482,9 @@ class CosmeticsDB {
       total,
       totalCost,
       netProfit,
+      salesRepId: salesRepId ? Number(salesRepId) : null,
+      salesRepName: salesRepName || '',
+      commissionAmount,
       status: 'completed',
       notes
     };
@@ -597,12 +607,13 @@ class CosmeticsDB {
       }
     }
 
-    const [materials, products, production, invoices, settings] = await Promise.all([
+    const [materials, products, production, invoices, settings, salesReps] = await Promise.all([
       this.getAll('materials').catch(() => []),
       this.getAll('products').catch(() => []),
       this.getAll('production').catch(() => []),
       this.getAll('invoices').catch(() => []),
-      this.getAll('settings').catch(() => [])
+      this.getAll('settings').catch(() => []),
+      this.getAll('salesReps').catch(() => [])
     ]);
 
     const cleanMaterials = Array.isArray(materials) ? materials : [];
@@ -636,6 +647,7 @@ class CosmeticsDB {
         products: cleanProducts,
         production: cleanProduction,
         invoices: cleanInvoices,
+        salesReps: Array.isArray(salesReps) ? salesReps : [],
         settings: cleanSettings
       }
     };
@@ -696,6 +708,7 @@ class CosmeticsDB {
         settings = Object.entries(rawData.settings).map(([k, v]) => ({ key: k, value: v }));
       }
     }
+    const salesReps = Array.isArray(rawData.salesReps) ? rawData.salesReps : [];
 
     // Validate that the file actually contains any cosmetic system data
     if (materials.length === 0 && products.length === 0 && invoices.length === 0) {
@@ -708,7 +721,7 @@ class CosmeticsDB {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          data: { materials, products, production, invoices, settings }
+          data: { materials, products, production, invoices, settings, salesReps }
         })
       });
       if (!res.ok) {
@@ -726,7 +739,7 @@ class CosmeticsDB {
     // B. If running in Local / Offline Storage mode (IndexedDB)
     return new Promise((resolve, reject) => {
       try {
-        const tx = this.db.transaction(['materials', 'products', 'production', 'invoices', 'settings'], 'readwrite');
+        const tx = this.db.transaction(['materials', 'products', 'production', 'invoices', 'settings', 'salesReps'], 'readwrite');
 
         tx.onabort = () => reject(tx.error || new Error('فشلت عملية حفظ النسخة في المتصفح'));
         tx.onerror = () => reject(tx.error || new Error('خطأ في قاعدة بيانات المتصفح'));
@@ -743,6 +756,7 @@ class CosmeticsDB {
         tx.objectStore('production').clear();
         tx.objectStore('invoices').clear();
         tx.objectStore('settings').clear();
+        tx.objectStore('salesReps').clear();
 
         const matStore = tx.objectStore('materials');
         for (const m of materials) {
@@ -776,6 +790,13 @@ class CosmeticsDB {
         for (const s of settings) {
           if (s && s.key) {
             setStore.put(s);
+          }
+        }
+
+        const repStore = tx.objectStore('salesReps');
+        for (const rep of salesReps) {
+          if (rep && typeof rep === 'object') {
+            repStore.put(rep);
           }
         }
       } catch (err) {

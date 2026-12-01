@@ -292,8 +292,18 @@ const POS = {
     document.getElementById('checkout-customer-phone').value = '';
     document.getElementById('checkout-payment-method').value = 'cash';
     document.getElementById('checkout-notes').value = '';
+    await this.populateSalesReps();
 
     App.openModal('modal-checkout');
+  },
+
+  async populateSalesReps() {
+    const select = document.getElementById('checkout-sales-rep');
+    if (!select) return;
+    const reps = await db.getAll('salesReps');
+    const activeReps = reps.filter(rep => rep.active !== false);
+    select.innerHTML = '<option value="">بدون مندوب مبيعات</option>' +
+      activeReps.map(rep => `<option value="${rep.id}" data-name="${String(rep.name).replace(/"/g, '&quot;')}">${rep.name}</option>`).join('');
   },
 
   async processSale(shouldPrint = true) {
@@ -304,6 +314,11 @@ const POS = {
     const paymentMethod = document.getElementById('checkout-payment-method').value;
     const notes = document.getElementById('checkout-notes').value.trim();
     const discount = parseFloat(document.getElementById('pos-discount').value) || 0;
+    const repSelect = document.getElementById('checkout-sales-rep');
+    const salesRepId = repSelect ? repSelect.value : '';
+    const salesRepName = repSelect && repSelect.selectedOptions.length
+      ? repSelect.selectedOptions[0].dataset.name || repSelect.selectedOptions[0].textContent
+      : '';
 
     const config = (await db.getSetting('appConfig')) || {};
     const subtotal = this.cart.reduce((sum, it) => sum + (it.unitPrice * it.quantity), 0);
@@ -320,6 +335,8 @@ const POS = {
         discount,
         taxAmount,
         notes,
+        salesRepId: salesRepId ? Number(salesRepId) : null,
+        salesRepName,
         items: this.cart.map(it => ({
           productId: it.productId,
           productName: it.productName,
@@ -383,6 +400,11 @@ const POS = {
           <span>العميل:</span>
           <span>${invoice.customerName}</span>
         </div>
+        ${invoice.salesRepName ? `
+        <div style="display:flex; justify-content:space-between; margin-bottom:4px; font-size:10px;">
+          <span>مندوب المبيعات:</span>
+          <span>${invoice.salesRepName}</span>
+        </div>` : ''}
         <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:10px;">
           <span>طريقة الدفع:</span>
           <span>${paymentMethodText}</span>
