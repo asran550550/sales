@@ -270,10 +270,11 @@ const App = {
   },
 
   async updateDashboard() {
-    const [invoices, products, materials] = await Promise.all([
+    const [invoices, products, materials, salesReps] = await Promise.all([
       db.getAll('invoices'),
       db.getAll('products'),
-      db.getAll('materials')
+      db.getAll('materials'),
+      db.getAll('salesReps').catch(() => [])
     ]);
 
     const config = (await db.getSetting('appConfig')) || { currency: 'ج.م' };
@@ -386,6 +387,132 @@ const App = {
         lowStockContainer.innerHTML = html;
       }
     }
+
+    this.renderDashboardCharts(invoices, products, materials, salesReps, curr);
+  },
+
+  renderDashboardCharts(invoices, products, materials, salesReps, curr) {
+    const completed = invoices.filter(inv => inv.status !== 'refunded');
+    const monthly = [];
+    for (let i = 5; i >= 0; i--) {
+      const date = new Date();
+      date.setDate(1);
+      date.setMonth(date.getMonth() - i);
+      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+      monthly.push({ key, label: date.toLocaleDateString('ar-EG', { month: 'short' }), sales: 0, profit: 0 });
+    }
+    completed.forEach(inv => {
+      const date = new Date(inv.date);
+      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+      const month = monthly.find(item => item.key === key);
+      if (month) {
+        month.sales += Number(inv.total) || 0;
+        month.profit += Number(inv.netProfit) || 0;
+      }
+    });
+    const monthlyMax = Math.max(1, ...monthly.flatMap(item => [item.sales, item.profit]));
+    const monthlyEl = document.getElementById('dash-monthly-chart');
+    if (monthlyEl) {
+      monthlyEl.innerHTML = monthly.map(item => `
+        <div class="chart-month" title="المبيعات: ${item.sales.toFixed(2)} ${curr} | الربح: ${item.profit.toFixed(2)} ${curr}">
+          <div class="chart-bars">
+            <div class="chart-bar sales" style="height:${Math.max(2, item.sales / monthlyMax * 100)}%"></div>
+            <div class="chart-bar profit" style="height:${Math.max(2, item.profit / monthlyMax * 100)}%"></div>
+          </div>
+          <span class="chart-month-label">${item.label}</span>
+        </div>
+      `).join('');
+    }
+
+    const repsMap = new Map();
+    (salesReps || []).forEach(rep => repsMap.set(String(rep.id), { name: rep.name, sales: 0, commission: 0 }));
+    completed.forEach(inv => {
+      if (!inv.salesRepId && !inv.salesRepName) return;
+      const key = inv.salesRepId ? String(inv.salesRepId) : inv.salesRepName;
+      let rep = repsMap.get(key);
+      if (!rep) {
+        rep = { name: inv.salesRepName || 'مندوب', sales: 0, commission: 0 };
+        repsMap.set(key, rep);
+      }
+      rep.sales += Number(inv.total) || 0;
+      const commission = Number(inv.commissionAmount);
+      rep.commission += Number.isFinite(commission) ? commission : Math.max(0, (Number(inv.netProfit) || 0) * 0.10);
+    });
+    const reps = [...repsMap.values()].sort((a, b) => b.commission - a.commission).slice(0, 6);
+    const repsMax = Math.max(1, ...reps.map(rep => rep.commission));
+    const repsEl = document.getElementById('dash-reps-chart');
+    if (repsEl) {
+      repsEl.innerHTML = reps.length ? reps.map(rep => `
+        <div class="chart-row">
+          <span class="chart-row-name" title="${rep.name}">${rep.name}</span>
+          <div class="chart-track"><div class="chart-fill" style="width:${rep.commission / repsMax * 100}%"></div></div>
+          <span class="chart-row-value">${rep.commission.toFixed(0)} ${curr}</span>
+        </div>
+      `).join('') : '<div class="chart-empty">لا توجد عمولات مسجلة</div>';
+    }
+
+    const paymentLabels = { cash: 'نقدي', card: 'بطاقة', transfer: 'تحويل', credit: 'آجل' };
+    const paymentMap = {};
+    completed.forEach(inv => {
+      const key = paymentLabels[inv.paymentMethod] || inv.paymentMethod || 'أخرى';
+      paymentMap[key] = (paymentMap[key] || 0) + (Number(inv.total) || 0);
+    });
+    this.renderDonutChart('dash-payments-chart', paymentMap, curr);
+
+    const productMap = {};
+    completed.forEach(inv => {
+      (inv.items || []).forEach(item => {
+        productMap[item.productName] = (productMap[item.productName] || 0) + (Number(item.quantity) || 0);
+      });
+    });
+    const topProducts = Object.entries(productMap).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const productsMax = Math.max(1, ...topProducts.map(item => item[1]));
+    const productsEl = document.getElementById('dash-products-chart');
+    if (productsEl) {
+      productsEl.innerHTML = topProducts.length ? topProducts.map(([name, quantity]) => `
+        <div class="chart-row">
+          <span class="chart-row-name" title="${name}">${name}</span>
+          <div class="chart-track"><div class="chart-fill" style="width:${quantity / productsMax * 100}%"></div></div>
+          <span class="chart-row-value">${quantity} عبوة</span>
+        </div>
+      `).join('') : '<div class="chart-empty">لا توجد مبيعات مسجلة</div>';
+    }
+
+    const lowStock = materials.filter(item => (item.stockGrams || 0) <= (item.minStockGrams || 0)).length +
+      products.filter(item => (item.stockUnits || 0) <= (item.minStockUnits || 0)).length;
+    const healthyStock = Math.max(0, materials.length + products.length - lowStock);
+    this.renderDonutChart('dash-stock-chart', { متوفر: healthyStock, منخفض: lowStock }, '', ['#10b981', '#ef4444']);
+  },
+
+  renderDonutChart(elementId, values, suffix = '', customColors = null) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    const entries = Object.entries(values).filter(([, value]) => value > 0);
+    if (!entries.length) {
+      el.innerHTML = '<div class="chart-empty">لا توجد بيانات</div>';
+      return;
+    }
+    const total = entries.reduce((sum, [, value]) => sum + value, 0);
+    const colors = customColors || ['#c98860', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444'];
+    let current = 0;
+    const stops = entries.map(([, value], index) => {
+      const start = current;
+      current += value / total * 100;
+      return `${colors[index % colors.length]} ${start}% ${current}%`;
+    });
+    el.innerHTML = `
+      <div class="chart-donut" style="background:conic-gradient(${stops.join(',')})">
+        <div class="chart-donut-inner"><strong>${total.toLocaleString('en-US', { maximumFractionDigits: 1 })}</strong><span>${suffix || 'إجمالي'}</span></div>
+      </div>
+      <div class="chart-legend">
+        ${entries.map(([label, value], index) => `
+          <div class="chart-legend-item">
+            <span class="chart-legend-dot" style="background:${colors[index % colors.length]}"></span>
+            <span>${label}: ${value.toLocaleString('en-US', { maximumFractionDigits: 1 })}${suffix ? ` ${suffix}` : ''}</span>
+          </div>
+        `).join('')}
+      </div>
+    `;
   },
 
   async checkLowStockBadges() {
@@ -464,7 +591,7 @@ const App = {
 // Register Service Worker for mobile offline PWA with proactive update check
 if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=3.1').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=3.2').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });
