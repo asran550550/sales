@@ -12,7 +12,7 @@
   
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#c98860">
-  <link rel="stylesheet" href="css/style.css?v=3.2">
+  <link rel="stylesheet" href="css/style.css?v=3.3">
   <style>
 /* ==========================================================================
    RoseCosmetics - Luxury Cosmetic Manufacturing & Sales System
@@ -3208,11 +3208,86 @@ svg {
 
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-modal-close>إغلاق</button>
+        <button type="button" id="btn-modal-edit-invoice" class="btn btn-secondary">تعديل الفاتورة</button>
         <button type="button" id="btn-modal-reprint" class="btn btn-primary">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
           طباعة الإيصال
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Invoice -->
+  <div id="modal-invoice-edit" class="modal-backdrop">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3>تعديل الفاتورة <span id="edit-invoice-number"></span></h3>
+        <button type="button" class="modal-close">&times;</button>
+      </div>
+      <form id="form-invoice-edit">
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">اسم العميل</label>
+              <input id="edit-invoice-customer" class="form-control" type="text" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label">رقم الهاتف</label>
+              <input id="edit-invoice-phone" class="form-control" type="text">
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin:.75rem 0;">
+            <strong>أصناف الفاتورة</strong>
+            <button type="button" id="btn-edit-invoice-add-item" class="btn btn-sm btn-secondary">إضافة صنف</button>
+          </div>
+          <div class="table-responsive">
+            <table class="custom-table">
+              <thead><tr><th>المنتج</th><th>الكمية</th><th>سعر الوحدة</th><th></th></tr></thead>
+              <tbody id="edit-invoice-items"></tbody>
+            </table>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">طريقة الدفع</label>
+              <select id="edit-invoice-payment" class="form-control">
+                <option value="cash">نقدي (كاش)</option>
+                <option value="card">بطاقة دفع إلكتروني / فيزا</option>
+                <option value="transfer">تحويل بنكي / محفظة</option>
+                <option value="credit">آجل</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">مندوب المبيعات (اختياري)</label>
+              <select id="edit-invoice-sales-rep" class="form-control"><option value="">بدون مندوب</option></select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">الخصم</label>
+              <input id="edit-invoice-discount" class="form-control" type="number" min="0" step="0.01" value="0">
+            </div>
+            <div class="form-group">
+              <label class="form-label">الضريبة</label>
+              <input id="edit-invoice-tax" class="form-control" type="number" min="0" step="0.01" value="0">
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">ملاحظات</label>
+            <input id="edit-invoice-notes" class="form-control" type="text">
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:1.5rem;padding:.75rem;background:var(--primary-light);border-radius:var(--radius-md);">
+            <span>المجموع الفرعي: <strong id="edit-invoice-subtotal">0.00</strong></span>
+            <span>الإجمالي: <strong id="edit-invoice-total">0.00</strong></span>
+          </div>
+          <p style="font-size:.78rem;color:var(--text-muted);margin-top:.65rem;">سيتم تحديث رصيد المنتجات والربح والعمولة تلقائياً. لا يمكن تعديل فاتورة مسترجعة.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-modal-close>إلغاء</button>
+          <button type="submit" class="btn btn-primary">حفظ التعديلات</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -3520,14 +3595,14 @@ svg {
   <div id="toast-container"></div>
 
   <!-- Scripts -->
-  <script src="js/db.js?v=3.2"></script>
-  <script src="js/materials.js?v=3.2"></script>
-  <script src="js/products.js?v=3.2"></script>
-  <script src="js/pos.js?v=3.2"></script>
-  <script src="js/invoices.js?v=3.2"></script>
-  <script src="js/inventory.js?v=3.2"></script>
-  <script src="js/sales-reps.js?v=3.2"></script>
-  <script src="js/settings.js?v=3.2"></script>
-  <script src="js/app.js?v=3.2"></script>
+  <script src="js/db.js?v=3.3"></script>
+  <script src="js/materials.js?v=3.3"></script>
+  <script src="js/products.js?v=3.3"></script>
+  <script src="js/pos.js?v=3.3"></script>
+  <script src="js/invoices.js?v=3.3"></script>
+  <script src="js/inventory.js?v=3.3"></script>
+  <script src="js/sales-reps.js?v=3.3"></script>
+  <script src="js/settings.js?v=3.3"></script>
+  <script src="js/app.js?v=3.3"></script>
 </body>
 </html>

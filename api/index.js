@@ -593,6 +593,157 @@ module.exports = async (req, res) => {
         return res.json({ success: true });
       }
 
+      if (req.method === 'PUT' && idOrSub) {
+        const invoiceId = Number(idOrSub);
+        const tx = await client.transaction('write');
+        try {
+          const invRes = await tx.execute({ sql: "SELECT * FROM invoices WHERE id = ?", args: [invoiceId] });
+          if (!invRes.rows.length) {
+            await tx.rollback();
+            return res.status(404).json({ error: 'الفاتورة غير موجودة' });
+          }
+          const invoice = formatRow(invRes.rows[0], ['items']);
+          if (invoice.status === 'refunded') {
+            await tx.rollback();
+            return res.status(400).json({ error: 'لا يمكن تعديل فاتورة مسترجعة' });
+          }
+
+          const { items, customerName, customerPhone, paymentMethod, discount = 0, taxAmount = 0, notes = '', salesRepId = null } = req.body;
+          if (!Array.isArray(items) || items.length === 0) {
+            await tx.rollback();
+            return res.status(400).json({ error: 'يجب إضافة صنف واحد على الأقل' });
+          }
+          if (!Number.isFinite(Number(discount)) || Number(discount) < 0 ||
+              !Number.isFinite(Number(taxAmount)) || Number(taxAmount) < 0) {
+            await tx.rollback();
+            return res.status(400).json({ error: 'قيمة الخصم أو الضريبة غير صحيحة' });
+          }
+          for (const item of items) {
+            if (!Number.isInteger(Number(item.productId)) || !Number.isInteger(Number(item.quantity)) ||
+                Number(item.quantity) <= 0 || !Number.isFinite(Number(item.unitPrice)) ||
+                Number(item.unitPrice) < 0) {
+              await tx.rollback();
+              return res.status(400).json({ error: 'تحقق من المنتجات والكميات والأسعار في الفاتورة' });
+            }
+          }
+
+          const productsRes = await tx.execute("SELECT * FROM products");
+          const products = new Map(productsRes.rows.map(product => [Number(product.id), product]));
+          const oldQtyByProduct = new Map();
+          const newQtyByProduct = new Map();
+          const oldUnitCostByProduct = new Map();
+          (invoice.items || []).forEach(item => {
+            const productId = Number(item.productId);
+            oldQtyByProduct.set(productId, (oldQtyByProduct.get(productId) || 0) + (Number(item.quantity) || 0));
+            if (!oldUnitCostByProduct.has(productId) && item.unitCost != null &&
+                item.unitCost !== '' && Number.isFinite(Number(item.unitCost))) {
+              oldUnitCostByProduct.set(productId, Number(item.unitCost));
+            }
+          });
+          items.forEach(item => {
+            const productId = Number(item.productId);
+            newQtyByProduct.set(productId, (newQtyByProduct.get(productId) || 0) + Number(item.quantity));
+          });
+
+          const finalItems = [];
+          let subtotal = 0;
+          let totalCost = 0;
+          for (const item of items) {
+            const product = products.get(Number(item.productId));
+            if (!product) {
+              await tx.rollback();
+              return res.status(400).json({ error: 'أحد المنتجات المختارة غير موجود' });
+            }
+            const quantity = Number(item.quantity);
+            const unitPrice = Number(item.unitPrice);
+            const unitCost = oldUnitCostByProduct.has(Number(product.id))
+              ? oldUnitCostByProduct.get(Number(product.id))
+              : Number(product.totalCost) || 0;
+            const lineTotal = unitPrice * quantity;
+            const lineCost = unitCost * quantity;
+            subtotal += lineTotal;
+            totalCost += lineCost;
+            finalItems.push({
+              productId: Number(product.id),
+              productName: product.name,
+              code: product.code,
+              quantity,
+              unitCost,
+              unitPrice,
+              total: lineTotal,
+              profit: lineTotal - lineCost
+            });
+          }
+
+          for (const productId of new Set([...oldQtyByProduct.keys(), ...newQtyByProduct.keys()])) {
+            const product = products.get(productId);
+            if (!product) continue;
+            const oldQuantity = oldQtyByProduct.get(productId) || 0;
+            const newQuantity = newQtyByProduct.get(productId) || 0;
+            const availableAfterEdit = (Number(product.stockUnits) || 0) + oldQuantity - newQuantity;
+            if (availableAfterEdit < 0) {
+              await tx.rollback();
+              return res.status(400).json({ error: `المخزون غير كافٍ من "${product.name}"` });
+            }
+            const stockDelta = oldQuantity - newQuantity;
+            if (stockDelta) {
+              await tx.execute({
+                sql: "UPDATE products SET stockUnits = stockUnits + ?, updatedAt = ? WHERE id = ?",
+                args: [stockDelta, new Date().toISOString(), productId]
+              });
+            }
+          }
+
+          let salesRepName = '';
+          const normalizedRepId = salesRepId ? Number(salesRepId) : null;
+          if (normalizedRepId) {
+            const repRes = await tx.execute({ sql: "SELECT name FROM sales_reps WHERE id = ?", args: [normalizedRepId] });
+            if (repRes.rows.length) {
+              salesRepName = repRes.rows[0].name;
+            } else if (normalizedRepId === Number(invoice.salesRepId) && invoice.salesRepName) {
+              salesRepName = invoice.salesRepName;
+            } else {
+              await tx.rollback();
+              return res.status(400).json({ error: 'مندوب المبيعات المختار غير موجود' });
+            }
+          }
+
+          const normalizedDiscount = Number(discount);
+          const normalizedTax = Number(taxAmount);
+          const total = Math.max(0, subtotal - normalizedDiscount + normalizedTax);
+          const netProfit = total - totalCost;
+          const commissionAmount = normalizedRepId ? Math.max(0, netProfit * 0.10) : 0;
+
+          await tx.execute({
+            sql: `UPDATE invoices SET customerName=?, customerPhone=?, paymentMethod=?, items=?, subtotal=?, discount=?, taxAmount=?, total=?, totalCost=?, netProfit=?, salesRepId=?, salesRepName=?, commissionAmount=?, notes=? WHERE id=?`,
+            args: [
+              String(customerName || 'عميل نقدي'),
+              String(customerPhone || ''),
+              String(paymentMethod || 'cash'),
+              JSON.stringify(finalItems),
+              subtotal,
+              normalizedDiscount,
+              normalizedTax,
+              total,
+              totalCost,
+              netProfit,
+              normalizedRepId,
+              salesRepName,
+              commissionAmount,
+              String(notes || ''),
+              invoiceId
+            ]
+          });
+
+          const updatedRes = await tx.execute({ sql: "SELECT * FROM invoices WHERE id = ?", args: [invoiceId] });
+          await tx.commit();
+          return res.json(formatRow(updatedRes.rows[0], ['items']));
+        } catch (err) {
+          await tx.rollback();
+          throw err;
+        }
+      }
+
       // Refund invoice
       if (req.method === 'POST' && idOrSub && subAction === 'refund') {
         const invRes = await client.execute({ sql: "SELECT * FROM invoices WHERE id = ?", args: [Number(idOrSub)] });

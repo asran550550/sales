@@ -6,6 +6,10 @@
 const InvoicesManager = {
   searchQuery: '',
   statusFilter: 'all',
+  editingInvoice: null,
+  editProducts: [],
+  editSalesReps: [],
+  editCurrency: 'ج.م',
 
   async init() {
     this.bindEvents();
@@ -28,6 +32,38 @@ const InvoicesManager = {
         this.render();
       });
     }
+
+    const editForm = document.getElementById('form-invoice-edit');
+    if (editForm) {
+      editForm.addEventListener('submit', (event) => this.saveInvoiceEdit(event));
+    }
+
+    const addItemButton = document.getElementById('btn-edit-invoice-add-item');
+    if (addItemButton) addItemButton.addEventListener('click', () => this.addEditItem());
+
+    const itemsContainer = document.getElementById('edit-invoice-items');
+    if (itemsContainer) {
+      itemsContainer.addEventListener('input', () => this.updateEditTotals());
+      itemsContainer.addEventListener('change', (event) => {
+        if (event.target.matches('.edit-invoice-product')) {
+          const product = this.editProducts.find(item => Number(item.id) === Number(event.target.value));
+          const row = event.target.closest('[data-invoice-item]');
+          if (product && row) row.querySelector('.edit-invoice-price').value = Number(product.sellingPrice) || 0;
+        }
+        this.updateEditTotals();
+      });
+      itemsContainer.addEventListener('click', (event) => {
+        const removeButton = event.target.closest('.btn-edit-invoice-remove-item');
+        if (removeButton) {
+          removeButton.closest('[data-invoice-item]').remove();
+          this.updateEditTotals();
+        }
+      });
+    }
+
+    ['edit-invoice-discount', 'edit-invoice-tax'].forEach(id => {
+      document.getElementById(id)?.addEventListener('input', () => this.updateEditTotals());
+    });
   },
 
   async render() {
@@ -119,6 +155,11 @@ const InvoicesManager = {
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
               </button>
               ${!isRefunded ? `
+                <button class="btn btn-sm btn-secondary" onclick="InvoicesManager.openEditInvoice(${inv.id})" title="تعديل الفاتورة">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path></svg>
+                </button>
+              ` : ''}
+              ${!isRefunded ? `
                 <button class="btn btn-sm btn-danger" onclick="InvoicesManager.refundInvoice(${inv.id})" title="استرجاع الفاتورة وإعادة البضاعة للمخزن">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
                 </button>
@@ -131,6 +172,141 @@ const InvoicesManager = {
         </tr>
       `;
     }).join('');
+  },
+
+  escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[character]);
+  },
+
+  async openEditInvoice(id) {
+    try {
+      const invoice = await db.getById('invoices', id);
+      if (!invoice) throw new Error('الفاتورة غير موجودة');
+      if (invoice.status === 'refunded') throw new Error('لا يمكن تعديل فاتورة مسترجعة');
+
+      [this.editProducts, this.editSalesReps] = await Promise.all([
+        db.getAll('products'),
+        db.getAll('salesReps')
+      ]);
+      const config = (await db.getSetting('appConfig')) || {};
+      this.editCurrency = config.currency || 'ج.م';
+      this.editingInvoice = invoice;
+
+      document.getElementById('edit-invoice-number').textContent = invoice.invoiceNumber;
+      document.getElementById('edit-invoice-customer').value = invoice.customerName || '';
+      document.getElementById('edit-invoice-phone').value = invoice.customerPhone || '';
+      document.getElementById('edit-invoice-payment').value = invoice.paymentMethod || 'cash';
+      document.getElementById('edit-invoice-discount').value = Number(invoice.discount) || 0;
+      document.getElementById('edit-invoice-tax').value = Number(invoice.taxAmount) || 0;
+      document.getElementById('edit-invoice-notes').value = invoice.notes || '';
+
+      const repSelect = document.getElementById('edit-invoice-sales-rep');
+      const selectedRepId = invoice.salesRepId || (this.editSalesReps.find(rep => rep.name === invoice.salesRepName) || {}).id || '';
+      const reps = this.editSalesReps.filter(rep => rep.active !== false || Number(rep.id) === Number(selectedRepId));
+      repSelect.innerHTML = '<option value="">بدون مندوب</option>' +
+        reps.map(rep => `<option value="${Number(rep.id)}">${this.escapeHtml(rep.name)}</option>`).join('') +
+        (selectedRepId && !reps.some(rep => Number(rep.id) === Number(selectedRepId))
+          ? `<option value="${Number(selectedRepId)}">${this.escapeHtml(invoice.salesRepName || 'مندوب سابق')}</option>`
+          : '');
+      repSelect.value = selectedRepId ? String(selectedRepId) : '';
+
+      const itemsContainer = document.getElementById('edit-invoice-items');
+      itemsContainer.innerHTML = (invoice.items || []).map(item => this.createEditItemRow(item)).join('');
+      this.updateEditTotals();
+      App.openModal('modal-invoice-edit');
+    } catch (err) {
+      App.toast(err.message || 'تعذر فتح تعديل الفاتورة', 'error');
+    }
+  },
+
+  createEditItemRow(item = {}) {
+    const hasProduct = this.editProducts.some(product => Number(product.id) === Number(item.productId));
+    const options = this.editProducts.map(product =>
+      `<option value="${Number(product.id)}" ${Number(product.id) === Number(item.productId) ? 'selected' : ''}>${this.escapeHtml(product.name)}</option>`
+    ).join('') + (item.productId && !hasProduct
+      ? `<option value="${Number(item.productId)}" selected disabled>${this.escapeHtml(item.productName || 'منتج غير متاح')} (غير متاح - احذف الصنف أو اختر منتجاً آخر)</option>`
+      : '');
+    return `
+      <tr data-invoice-item>
+        <td><select class="form-control edit-invoice-product" required>${options}</select></td>
+        <td><input class="form-control edit-invoice-quantity" type="number" min="1" step="1" required value="${Number(item.quantity) || 1}"></td>
+        <td><input class="form-control edit-invoice-price" type="number" min="0" step="0.01" required value="${Number(item.unitPrice) || 0}"></td>
+        <td><button type="button" class="btn btn-sm btn-danger btn-edit-invoice-remove-item" title="حذف الصنف">×</button></td>
+      </tr>`;
+  },
+
+  addEditItem() {
+    if (!this.editProducts.length) {
+      App.toast('لا توجد منتجات لإضافتها للفاتورة', 'warning');
+      return;
+    }
+    const product = this.editProducts[0];
+    document.getElementById('edit-invoice-items').insertAdjacentHTML('beforeend', this.createEditItemRow({
+      productId: product.id,
+      quantity: 1,
+      unitPrice: product.sellingPrice
+    }));
+    this.updateEditTotals();
+  },
+
+  updateEditTotals() {
+    const rows = [...document.querySelectorAll('#edit-invoice-items [data-invoice-item]')];
+    const subtotal = rows.reduce((sum, row) => {
+      const quantity = Number(row.querySelector('.edit-invoice-quantity').value) || 0;
+      const price = Number(row.querySelector('.edit-invoice-price').value) || 0;
+      return sum + quantity * price;
+    }, 0);
+    const discount = Number(document.getElementById('edit-invoice-discount').value) || 0;
+    const tax = Number(document.getElementById('edit-invoice-tax').value) || 0;
+    document.getElementById('edit-invoice-subtotal').textContent = `${subtotal.toFixed(2)} ${this.editCurrency}`;
+    document.getElementById('edit-invoice-total').textContent = `${Math.max(0, subtotal - discount + tax).toFixed(2)} ${this.editCurrency}`;
+  },
+
+  async saveInvoiceEdit(event) {
+    event.preventDefault();
+    if (!this.editingInvoice) return;
+    const items = [...document.querySelectorAll('#edit-invoice-items [data-invoice-item]')].map(row => ({
+      productId: Number(row.querySelector('.edit-invoice-product').value),
+      quantity: Number(row.querySelector('.edit-invoice-quantity').value),
+      unitPrice: Number(row.querySelector('.edit-invoice-price').value)
+    }));
+    if (!items.length) {
+      App.toast('يجب إضافة صنف واحد على الأقل', 'error');
+      return;
+    }
+    const salesRepId = document.getElementById('edit-invoice-sales-rep').value;
+    const invoiceData = {
+      items,
+      customerName: document.getElementById('edit-invoice-customer').value.trim(),
+      customerPhone: document.getElementById('edit-invoice-phone').value.trim(),
+      paymentMethod: document.getElementById('edit-invoice-payment').value,
+      discount: Number(document.getElementById('edit-invoice-discount').value) || 0,
+      taxAmount: Number(document.getElementById('edit-invoice-tax').value) || 0,
+      notes: document.getElementById('edit-invoice-notes').value.trim(),
+      salesRepId: salesRepId ? Number(salesRepId) : null
+    };
+
+    try {
+      await db.updateInvoice(this.editingInvoice.id, invoiceData);
+      App.closeModal('modal-invoice-edit');
+      this.editingInvoice = null;
+      App.toast('تم تعديل الفاتورة وتحديث المخزون والعمولة', 'success');
+      await this.render();
+      if (window.ProductsManager) await ProductsManager.render();
+      if (window.POS) await POS.refreshCatalog();
+      if (window.InventoryManager) await InventoryManager.render();
+      if (window.SalesRepsManager) await SalesRepsManager.render();
+      if (window.App) await App.updateDashboard();
+    } catch (err) {
+      console.error(err);
+      App.toast(err.message || 'تعذر تعديل الفاتورة', 'error');
+    }
   },
 
   async viewInvoice(id) {
@@ -176,6 +352,14 @@ const InvoicesManager = {
     const printBtn = document.getElementById('btn-modal-reprint');
     if (printBtn) {
       printBtn.onclick = () => this.reprintThermal(inv.id);
+    }
+    const editButton = document.getElementById('btn-modal-edit-invoice');
+    if (editButton) {
+      editButton.style.display = inv.status === 'refunded' ? 'none' : 'inline-flex';
+      editButton.onclick = () => {
+        App.closeModal('modal-invoice-detail');
+        this.openEditInvoice(inv.id);
+      };
     }
 
     App.openModal('modal-invoice-detail');

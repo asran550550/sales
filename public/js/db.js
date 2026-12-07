@@ -549,6 +549,172 @@ class CosmeticsDB {
     });
   }
 
+  async updateInvoice(invoiceId, invoiceData) {
+    await this._ensureDb();
+    if (this.useApi) {
+      const res = await fetch(`/api/invoices/${invoiceId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(invoiceData)
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'تعذر تعديل الفاتورة');
+      }
+      return await res.json();
+    }
+
+    const invoice = await this.getById('invoices', invoiceId);
+    if (!invoice) throw new Error('الفاتورة غير موجودة');
+    if (invoice.status === 'refunded') throw new Error('لا يمكن تعديل فاتورة مسترجعة');
+    const { items, customerName, customerPhone, paymentMethod, discount = 0, taxAmount = 0, notes = '', salesRepId = null } = invoiceData;
+    if (!Array.isArray(items) || items.length === 0) throw new Error('يجب إضافة صنف واحد على الأقل');
+    if (!Number.isFinite(Number(discount)) || Number(discount) < 0 ||
+        !Number.isFinite(Number(taxAmount)) || Number(taxAmount) < 0) {
+      throw new Error('قيمة الخصم أو الضريبة غير صحيحة');
+    }
+
+    const products = await this.getAll('products');
+    const productsMap = new Map(products.map(product => [Number(product.id), product]));
+    const oldQtyByProduct = new Map();
+    const newQtyByProduct = new Map();
+    const oldUnitCostByProduct = new Map();
+    (invoice.items || []).forEach(item => {
+      const productId = Number(item.productId);
+      oldQtyByProduct.set(productId, (oldQtyByProduct.get(productId) || 0) + (Number(item.quantity) || 0));
+      if (!oldUnitCostByProduct.has(productId) && item.unitCost != null &&
+          item.unitCost !== '' && Number.isFinite(Number(item.unitCost))) {
+        oldUnitCostByProduct.set(productId, Number(item.unitCost));
+      }
+    });
+
+    let subtotal = 0;
+    let totalCost = 0;
+    const finalItems = items.map(item => {
+      if (!Number.isInteger(Number(item.productId)) || !Number.isInteger(Number(item.quantity)) ||
+          Number(item.quantity) <= 0 || !Number.isFinite(Number(item.unitPrice)) || Number(item.unitPrice) < 0) {
+        throw new Error('تحقق من المنتجات والكميات والأسعار في الفاتورة');
+      }
+      const productId = Number(item.productId);
+      const product = productsMap.get(productId);
+      if (!product) throw new Error('أحد المنتجات المختارة غير موجود');
+      const quantity = Number(item.quantity);
+      const unitPrice = Number(item.unitPrice);
+      const unitCost = oldUnitCostByProduct.has(productId)
+        ? oldUnitCostByProduct.get(productId)
+        : Number(product.totalCost) || 0;
+      const lineTotal = unitPrice * quantity;
+      const lineCost = unitCost * quantity;
+      subtotal += lineTotal;
+      totalCost += lineCost;
+      newQtyByProduct.set(productId, (newQtyByProduct.get(productId) || 0) + quantity);
+      return {
+        productId,
+        productName: product.name,
+        code: product.code,
+        quantity,
+        unitCost,
+        unitPrice,
+        total: lineTotal,
+        profit: lineTotal - lineCost
+      };
+    });
+
+    let salesRepName = '';
+    const normalizedRepId = salesRepId ? Number(salesRepId) : null;
+    if (normalizedRepId) {
+      const rep = await this.getById('salesReps', normalizedRepId);
+      if (rep) salesRepName = rep.name;
+      else if (normalizedRepId === Number(invoice.salesRepId) && invoice.salesRepName) salesRepName = invoice.salesRepName;
+      else throw new Error('مندوب المبيعات المختار غير موجود');
+    }
+
+    const stockDeltas = new Map();
+    for (const productId of new Set([...oldQtyByProduct.keys(), ...newQtyByProduct.keys()])) {
+      const product = productsMap.get(productId);
+      if (!product) continue;
+      const oldQuantity = oldQtyByProduct.get(productId) || 0;
+      const newQuantity = newQtyByProduct.get(productId) || 0;
+      const stockDelta = oldQuantity - newQuantity;
+      if ((Number(product.stockUnits) || 0) + stockDelta < 0) {
+        throw new Error(`المخزون غير كافٍ من "${product.name}"`);
+      }
+      stockDeltas.set(productId, stockDelta);
+    }
+
+    const total = Math.max(0, subtotal - Number(discount) + Number(taxAmount));
+    const netProfit = total - totalCost;
+    const updatedInvoice = {
+      ...invoice,
+      customerName: String(customerName || 'عميل نقدي'),
+      customerPhone: String(customerPhone || ''),
+      paymentMethod: String(paymentMethod || 'cash'),
+      items: finalItems,
+      subtotal,
+      discount: Number(discount),
+      taxAmount: Number(taxAmount),
+      total,
+      totalCost,
+      netProfit,
+      salesRepId: normalizedRepId,
+      salesRepName,
+      commissionAmount: normalizedRepId ? Math.max(0, netProfit * 0.10) : 0,
+      notes: String(notes || ''),
+      updatedAt: this.nextInvoiceUpdatedAt(invoice.updatedAt)
+    };
+
+    const tx = this.db.transaction(['products', 'invoices'], 'readwrite');
+    const productStore = tx.objectStore('products');
+    const invoiceStore = tx.objectStore('invoices');
+    let transactionError = null;
+    const invoiceRequest = invoiceStore.get(Number(invoiceId) || invoiceId);
+    invoiceRequest.onsuccess = () => {
+      const currentInvoice = invoiceRequest.result;
+      if (!currentInvoice || currentInvoice.status === 'refunded' ||
+          currentInvoice.updatedAt !== invoice.updatedAt) {
+        transactionError = new Error('تم تعديل الفاتورة في جلسة أخرى. أعد فتحها وحاول مجدداً');
+        tx.abort();
+      }
+    };
+    for (const productId of new Set([...stockDeltas.keys(), ...newQtyByProduct.keys()])) {
+      const req = productStore.get(productId);
+      req.onsuccess = () => {
+        const product = req.result;
+        if (!product) {
+          if ((newQtyByProduct.get(productId) || 0) > 0) {
+            transactionError = new Error('أحد المنتجات المختارة غير موجود');
+            tx.abort();
+          }
+          return;
+        }
+        const stockDelta = stockDeltas.get(productId) || 0;
+        const nextStock = (Number(product.stockUnits) || 0) + stockDelta;
+        if (nextStock < 0) {
+          transactionError = new Error(`المخزون غير كافٍ من "${product.name}"`);
+          tx.abort();
+          return;
+        }
+        if (stockDelta) {
+          product.stockUnits = nextStock;
+          product.updatedAt = new Date().toISOString();
+          productStore.put(product);
+        }
+      };
+    }
+    invoiceStore.put(updatedInvoice);
+
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve(updatedInvoice);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(transactionError || tx.error || new Error('فشل حفظ تعديل الفاتورة'));
+    });
+  }
+
+  nextInvoiceUpdatedAt(previousValue) {
+    const previousTime = Date.parse(previousValue || '');
+    return new Date(Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)).toISOString();
+  }
+
   async deleteInvoice(invoiceId) {
     await this._ensureDb();
 
