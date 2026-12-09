@@ -140,14 +140,21 @@ async function ensureTables() {
       if (!message.includes('duplicate column')) {
         throw err;
       }
-
-      await client.execute("UPDATE products SET name = REPLACE(name, ' - 10 جم', ' - 10 جرام') WHERE code = 'PRD-036-10G'");
-      await client.execute("UPDATE products SET name = REPLACE(name, ' - 50 جم', ' - 50 جرام') WHERE name LIKE '% - 50 جم'");
-      await client.execute("UPDATE products SET name = REPLACE(name, ' - 100 جم', ' - 100 جرام') WHERE name LIKE '% - 100 جم'");
-      await client.execute("UPDATE products SET name = REPLACE(name, ' - 400 جم', ' - 400 جرام') WHERE name LIKE '% - 400 جم'");
-      await client.execute("UPDATE products SET name = REPLACE(name, ' - 200 جم', ' - 200 جرام') WHERE name LIKE '% - 200 جم'");
     }
   }
+
+  await client.execute("UPDATE products SET name = REPLACE(name, ' - 10 جم', ' - 10 جرام') WHERE code = 'PRD-036-10G'");
+  await client.execute("UPDATE products SET name = REPLACE(name, ' - 50 جم', ' - 50 جرام') WHERE name LIKE '% - 50 جم'");
+  await client.execute("UPDATE products SET name = REPLACE(name, ' - 100 جم', ' - 100 جرام') WHERE name LIKE '% - 100 جم'");
+  await client.execute("UPDATE products SET name = REPLACE(name, ' - 400 جم', ' - 400 جرام') WHERE name LIKE '% - 400 جم'");
+  await client.execute("UPDATE products SET name = REPLACE(name, ' - 200 جم', ' - 200 جرام') WHERE name LIKE '% - 200 جم'");
+  await client.execute(
+    `UPDATE invoices
+     SET commissionAmount = CASE
+       WHEN status != 'refunded' AND salesRepId IS NOT NULL THEN MAX(0, netProfit * 0.20)
+       ELSE 0
+     END`
+  );
 
   // Check if initial settings exist
   const setRes = await client.execute({ sql: "SELECT * FROM settings WHERE key = 'appConfig'", args: [] });
@@ -864,7 +871,7 @@ ${JSON.stringify(snapshot || {}).slice(0, 45000)}`;
           const normalizedTax = Number(taxAmount);
           const total = Math.max(0, subtotal - normalizedDiscount + normalizedTax);
           const netProfit = total - totalCost;
-          const commissionAmount = normalizedRepId ? Math.max(0, netProfit * 0.10) : 0;
+          const commissionAmount = normalizedRepId ? Math.max(0, netProfit * 0.20) : 0;
 
           await tx.execute({
             sql: `UPDATE invoices SET customerName=?, customerPhone=?, paymentMethod=?, items=?, subtotal=?, discount=?, taxAmount=?, total=?, totalCost=?, netProfit=?, salesRepId=?, salesRepName=?, commissionAmount=?, notes=? WHERE id=?`,
@@ -965,7 +972,7 @@ ${JSON.stringify(snapshot || {}).slice(0, 45000)}`;
 
         const total = Math.max(0, subtotal - discount + (taxAmount || 0));
         const netProfit = total - totalCost;
-        const commissionAmount = salesRepId ? Math.max(0, netProfit * 0.10) : 0;
+        const commissionAmount = salesRepId ? Math.max(0, netProfit * 0.20) : 0;
 
         // Deduct products
         for (const it of items) {

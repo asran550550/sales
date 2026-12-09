@@ -34,21 +34,21 @@ const VoiceAssistant = {
     style.textContent = `
       .voice-assistant-button { border-radius: 999px !important; gap: .45rem !important; }
       .voice-assistant-button.listening { background: var(--danger) !important; color: #fff !important; animation: voicePulse 1.5s infinite; }
-      .voice-assistant-panel { position: fixed; z-index: 250; left: 1.25rem; bottom: 1.25rem; width: min(390px, calc(100vw - 2rem)); max-height: min(560px, calc(100vh - 2rem)); background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); display: none; flex-direction: column; overflow: hidden; }
+      .voice-assistant-panel { position: fixed; z-index: 250; inset: 0; width: 100vw; height: 100dvh; max-height: none; background: var(--bg-card); border: 0; border-radius: 0; box-shadow: none; display: none; flex-direction: column; overflow: hidden; }
       .voice-assistant-panel.open { display: flex; }
-      .voice-assistant-header { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding:.85rem 1rem; background:var(--primary-gradient); color:#fff; }
+      .voice-assistant-header { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding:.85rem 1.25rem; background:var(--primary-gradient); color:#fff; }
       .voice-assistant-header strong { font-size:1rem; }
       .voice-assistant-header button { border:0; background:rgba(255,255,255,.18); color:#fff; border-radius:999px; width:32px; height:32px; cursor:pointer; }
       .voice-assistant-status { padding:.65rem 1rem; color:var(--text-secondary); border-bottom:1px solid var(--border-light); font-size:.84rem; }
       .voice-assistant-status.listening { color:var(--danger); font-weight:700; }
-      .voice-assistant-log { min-height:170px; max-height:300px; overflow-y:auto; padding:.85rem 1rem; display:flex; flex-direction:column; gap:.65rem; }
-      .voice-message { max-width:88%; padding:.65rem .75rem; border-radius:.75rem; line-height:1.65; white-space:pre-line; font-size:.86rem; }
+      .voice-assistant-log { min-height:0; flex:1; max-height:none; overflow-y:auto; padding:1.25rem max(1.25rem, env(safe-area-inset-right)) 1.25rem max(1.25rem, env(safe-area-inset-left)); display:flex; flex-direction:column; gap:.75rem; }
+      .voice-message { max-width:min(760px, 88%); padding:.75rem 1rem; border-radius:.75rem; line-height:1.75; white-space:pre-line; font-size:1rem; }
       .voice-message.user { align-self:flex-end; background:var(--primary-light); color:var(--text-primary); }
       .voice-message.assistant { align-self:flex-start; background:var(--accent-light); color:var(--text-primary); }
       .voice-assistant-actions { display:grid; grid-template-columns:1fr 1fr 1fr; gap:.65rem; padding:.85rem 1rem; border-top:1px solid var(--border-light); }
       .voice-assistant-actions button { min-height:42px; }
       @keyframes voicePulse { 0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.35)} 50%{box-shadow:0 0 0 8px rgba(239,68,68,0)} }
-      @media (max-width: 640px) { .voice-assistant-panel { left:.5rem; bottom:.5rem; width:calc(100vw - 1rem); max-height:calc(100vh - 1rem); } .voice-assistant-button span { display:none; } .voice-assistant-actions { grid-template-columns:1fr 1fr 1fr; } }
+      @media (max-width: 640px) { .voice-assistant-panel { inset:0; width:100vw; height:100dvh; } .voice-assistant-header { padding-top:calc(.85rem + env(safe-area-inset-top)); } .voice-assistant-button span { display:none; } .voice-assistant-actions { padding-bottom:calc(.85rem + env(safe-area-inset-bottom)); } .voice-assistant-log { padding:.85rem 1rem; } .voice-message { max-width:92%; font-size:.92rem; } }
     `;
     document.head.appendChild(style);
   },
@@ -702,7 +702,7 @@ const VoiceAssistant = {
       if (rep) {
         const commission = completed
           .filter(invoice => Number(invoice.salesRepId) === Number(rep.id))
-          .reduce((sum, invoice) => sum + (Number.isFinite(Number(invoice.commissionAmount)) ? Number(invoice.commissionAmount) : Math.max(0, (Number(invoice.netProfit) || 0) * 0.10)), 0);
+          .reduce((sum, invoice) => sum + Math.max(0, (Number(invoice.netProfit) || 0) * 0.20), 0);
         response = `إجمالي عمولة ${rep.name} هو ${this.formatNumber(commission)} ${currency}.`;
       } else response = 'لم أجد اسم مندوب المبيعات. قل: عمولة مندوب ويذكر اسمه.';
     }

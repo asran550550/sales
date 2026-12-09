@@ -146,6 +146,23 @@ class CosmeticsDB {
       });
     }
 
+    if (!this.useApi) {
+      const invoiceTx = this.db.transaction('invoices', 'readwrite');
+      const invoiceStore = invoiceTx.objectStore('invoices');
+      invoiceStore.getAll().onsuccess = event => {
+        (event.target.result || []).forEach(invoice => {
+          if (invoice.status === 'refunded') {
+            invoice.commissionAmount = 0;
+          } else if (invoice.salesRepId) {
+            invoice.commissionAmount = Math.max(0, (Number(invoice.netProfit) || 0) * 0.20);
+          } else {
+            invoice.commissionAmount = 0;
+          }
+          invoiceStore.put(invoice);
+        });
+      };
+    }
+
     // If completely empty, seed demo data for cosmetics
     const materialsCount = await this.count('materials');
     const productsCount = await this.count('products');
@@ -485,7 +502,7 @@ class CosmeticsDB {
 
     const total = Math.max(0, subtotal - discount + (taxAmount || 0));
     const netProfit = total - totalCost;
-    const commissionAmount = salesRepId ? Math.max(0, netProfit * 0.10) : 0;
+    const commissionAmount = salesRepId ? Math.max(0, netProfit * 0.20) : 0;
 
     const invoiceRecord = {
       invoiceNumber,
@@ -676,7 +693,7 @@ class CosmeticsDB {
       netProfit,
       salesRepId: normalizedRepId,
       salesRepName,
-      commissionAmount: normalizedRepId ? Math.max(0, netProfit * 0.10) : 0,
+      commissionAmount: normalizedRepId ? Math.max(0, netProfit * 0.20) : 0,
       notes: String(notes || ''),
       updatedAt: this.nextInvoiceUpdatedAt(invoice.updatedAt)
     };

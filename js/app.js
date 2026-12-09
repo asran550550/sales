@@ -133,7 +133,7 @@ const App = {
       materials: { title: 'المواد الخام بالجرام', sub: 'إدارة وتتبع رصيد الخامات وتكلفتها بالجرام والكيلو' },
       products: { title: 'المنتجات والتصنيع (BOM)', sub: 'تركيبات المستحضرات، حساب التكلفة، وهامش الربح والإنتاج' },
       invoices: { title: 'سجل الفواتير والمبيعات', sub: 'متابعة الفواتير السابقة، الطباعة، ومرتجعات المبيعات' },
-      'sales-reps': { title: 'مندوبو المبيعات والعمولات', sub: 'إدارة الموظفين وحساب عمولة 10% من صافي ربح الفواتير' },
+      'sales-reps': { title: 'مندوبو المبيعات والعمولات', sub: 'إدارة الموظفين وحساب عمولة 20% من صافي ربح الفواتير' },
       inventory: { title: 'المخزون والجرد المالي', sub: 'جرد الخامات والمنتجات وقيمتها السوقية وتنبيهات النواقص' },
       settings: { title: 'إعدادات النظام والنسخ الاحتياطي', sub: 'تخصيص المتجر، تصدير واسترجاع قاعدة البيانات في المتصفح' }
     };
@@ -437,8 +437,7 @@ const App = {
         repsMap.set(key, rep);
       }
       rep.sales += Number(inv.total) || 0;
-      const commission = Number(inv.commissionAmount);
-      rep.commission += Number.isFinite(commission) ? commission : Math.max(0, (Number(inv.netProfit) || 0) * 0.10);
+      rep.commission += Math.max(0, (Number(inv.netProfit) || 0) * 0.20);
     });
     const reps = [...repsMap.values()].sort((a, b) => b.commission - a.commission).slice(0, 6);
     const repsMax = Math.max(1, ...reps.map(rep => rep.commission));
@@ -593,7 +592,7 @@ const App = {
 // Register Service Worker for mobile offline PWA with proactive update check
 if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=3.20').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=3.21').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

@@ -1,18 +1,18 @@
-const CACHE_NAME = 'rose-cosmetics-v3.20';
+const CACHE_NAME = 'rose-cosmetics-v3.21';
 const ASSETS = [
   './',
   './index.html',
-  './css/style.css?v=3.20',
-  './js/db.js?v=3.20',
-  './js/materials.js?v=3.20',
-  './js/products.js?v=3.20',
-  './js/pos.js?v=3.20',
-  './js/invoices.js?v=3.20',
-  './js/inventory.js?v=3.20',
-  './js/sales-reps.js?v=3.20',
-  './js/settings.js?v=3.20',
-  './js/voice-assistant.js?v=3.20',
-  './js/app.js?v=3.20',
+  './css/style.css?v=3.21',
+  './js/db.js?v=3.21',
+  './js/materials.js?v=3.21',
+  './js/products.js?v=3.21',
+  './js/pos.js?v=3.21',
+  './js/invoices.js?v=3.21',
+  './js/inventory.js?v=3.21',
+  './js/sales-reps.js?v=3.21',
+  './js/settings.js?v=3.21',
+  './js/voice-assistant.js?v=3.21',
+  './js/app.js?v=3.21',
   './manifest.json'
 ];
 

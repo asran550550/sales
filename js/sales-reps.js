@@ -82,8 +82,7 @@ const SalesRepsManager = {
       const sales = assigned.reduce((sum, invoice) => sum + (Number(invoice.total) || 0), 0);
       const profit = assigned.reduce((sum, invoice) => sum + (Number(invoice.netProfit) || 0), 0);
       const commission = assigned.reduce((sum, invoice) => {
-        const amount = Number(invoice.commissionAmount);
-        return sum + (Number.isFinite(amount) ? amount : Math.max(0, (Number(invoice.netProfit) || 0) * 0.10));
+        return sum + Math.max(0, (Number(invoice.netProfit) || 0) * 0.20);
       }, 0);
 
       return `
