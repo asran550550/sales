@@ -9,6 +9,7 @@ const VoiceAssistant = {
   lastRecognitionError: '',
   audioContext: null,
   analyser: null,
+  conversationHistory: [],
   pendingInterim: '',
   lastProcessedText: '',
   processedAt: 0,
@@ -355,6 +356,62 @@ const VoiceAssistant = {
     this.addMessage('user', text);
     const command = this.stripWakeWords(text);
     this.setStatus(`جاري البحث عن: ${text}`);
+
+    try {
+      const [materials, products, production, invoices, settings, salesReps] = await Promise.all([
+        db.getAll('materials'),
+        db.getAll('products'),
+        db.getAll('production'),
+        db.getAll('invoices'),
+        db.getAll('settings'),
+        db.getAll('salesReps')
+      ]);
+      const settingsObject = {};
+      (settings || []).forEach(setting => {
+        settingsObject[setting.key] = setting.value;
+      });
+      const snapshot = {
+        app: 'Rose Cosmetics',
+        currency: settingsObject.appConfig?.currency || 'ج.م',
+        storeName: settingsObject.appConfig?.storeName || '',
+        materials,
+        products,
+        production,
+        invoices,
+        salesReps,
+        settings: settingsObject
+      };
+      const response = await fetch('/api/assistant/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: text,
+          snapshot,
+          history: this.conversationHistory
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result.reply) {
+        const reply = result.reply.trim();
+        this.conversationHistory.push({ role: 'user', text });
+        this.conversationHistory.push({ role: 'assistant', text: reply });
+        this.conversationHistory = this.conversationHistory.slice(-12);
+        this.lastResponse = reply;
+        this.addMessage('assistant', reply);
+        this.speak(reply);
+        this.processingTranscript = false;
+        return;
+      }
+      throw new Error(result.error || 'تعذر الوصول إلى ميكو الذكية');
+    } catch (error) {
+      const fallback = 'تعذر الاتصال بميكو الذكية حالياً. حاولي مرة أخرى أو استخدمي حقل الكتابة عندما يكون الإنترنت متاحاً.';
+      console.warn('Miko Gemini fallback:', error.message);
+      this.lastResponse = fallback;
+      this.addMessage('assistant', fallback);
+      this.speak(fallback);
+      this.processingTranscript = false;
+      return;
+    }
 
     if (/عدل|تعديل|غير|حذف|امسح|اضف|أضف|اصنع|تصنيع|شحن|تزويد|نفذ بيع|اعمل فاتوره|اعمل فاتورة|افتح/.test(command)) {
       const response = 'أنا مساعد للقراءة والاستعلام فقط. لا أستطيع تعديل البرنامج أو تنفيذ إضافة أو حذف أو تصنيع أو بيع.';

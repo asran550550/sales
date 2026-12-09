@@ -360,23 +360,6 @@ module.exports = async (req, res) => {
     return res.status(200).end();
   }
 
-  // If no Turso client configured, tell frontend to use local IndexedDB storage
-  if (!client) {
-    return res.status(200).json({
-      online: false,
-      mode: 'local',
-      database: 'IndexedDB (Local Device Storage)',
-      message: 'Running in standalone local storage mode on user device.'
-    });
-  }
-
-  try {
-    await ensureTables();
-  } catch (err) {
-    console.error('Database connection error:', err);
-    return res.status(500).json({ error: 'خطأ في الاتصال بقاعدة بيانات Turso: ' + err.message });
-  }
-
   // Parse Path
   // e.g. /api/materials, /api/materials/1, /api/products, etc.
   const rawPath = req.headers['x-matched-path'] || req.headers['x-vercel-matched-path'] || req.url || '';
@@ -397,6 +380,124 @@ module.exports = async (req, res) => {
         connected: Boolean(process.env.TURSO_DATABASE_URL),
         timestamp: new Date().toISOString()
       });
+    }
+
+    // --- GEMINI READ-ONLY ASSISTANT ---
+    if (resource === 'assistant' && idOrSub === 'chat' && req.method === 'POST') {
+      const geminiKey = process.env.GEMINI_API_KEY;
+      if (!geminiKey) {
+        return res.status(503).json({ error: 'GEMINI_API_KEY غير مضبوط في إعدادات الخادم' });
+      }
+
+      const message = String(req.body?.message || '').trim();
+      if (!message) {
+        return res.status(400).json({ error: 'الرسالة مطلوبة' });
+      }
+
+      let snapshot = req.body?.snapshot || null;
+      if (client) {
+        const [materials, products, production, invoices, settings, salesReps] = await Promise.all([
+          client.execute('SELECT * FROM materials'),
+          client.execute('SELECT * FROM products'),
+          client.execute('SELECT * FROM production'),
+          client.execute('SELECT * FROM invoices'),
+          client.execute('SELECT * FROM settings'),
+          client.execute('SELECT * FROM sales_reps')
+        ]);
+        snapshot = {
+          app: 'Rose Cosmetics',
+          currency: 'ج.م',
+          materials: materials.rows,
+          products: products.rows.map(row => formatRow(row, ['ingredients'])),
+          production: production.rows.map(row => formatRow(row, ['deductedMaterials'])),
+          invoices: invoices.rows.map(row => formatRow(row, ['items'])),
+          settings: settings.rows.map(row => {
+            let value = null;
+            try { value = JSON.parse(row.value); } catch (_) { value = row.value; }
+            return { key: row.key, value };
+          }),
+          salesReps: salesReps.rows
+        };
+      }
+
+      const history = Array.isArray(req.body?.history) ? req.body.history.slice(-12) : [];
+      const systemPrompt = `أنت ميكو، مساعد ذكي باللهجة المصرية العامية لطالب/صاحب مصنع ومستحضرات تجميل.
+تحدثي وكأنك صديقة عملية وذكية، بأمانة ووضوح وحب، من غير مبالغة أو تمثيل شخصيات خيالية.
+استخدمي بيانات snapshot فقط للإجابة عن معلومات البرنامج ولا تخميني قيمة غير موجودة.
+إذا سئلت عن تركيبة، اذكري اسم المادة والوزن بالجرام فقط مع المقارنة بالحجم المطلوب إن ذُكر.
+إذا سئلت عن رصيد، اذكري الرقم والوحدة وحدود الطلب إن كانت موجودة.
+إذا سئلت عن مبيعات أو أرباح، احسبيها من الفواتير المكتملة فقط، ولا تحسبى الفواتير المسترجعة.
+لا تعدلي أي بيانات ولا تنفذي أي بيع أو تصنيع أو حذف أو إضافة. لا تنشئي أرقاماً أو حقائق غير موجودة في snapshot.
+إذا كانت المعلومة غير موجودة قولي ذلك ببساطة واسألي عن الاسم أو الفترة بدقة.
+اجيبي مختصراً وبطلاقة مصرية، واذكري اسم ميكو فقط عند تقديم التعريف.
+
+بيانات البرنامج الحالية بصيغة JSON:
+${JSON.stringify(snapshot || {}).slice(0, 45000)}`;
+
+      const contents = history
+        .filter(item => item && typeof item.role === 'string' && typeof item.text === 'string')
+        .map(item => ({
+          role: item.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: item.text }]
+        }));
+      contents.push({ role: 'user', parts: [{ text: message }] });
+
+      const payload = {
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents,
+        generationConfig: {
+          temperature: 0.7,
+          topP: 0.9,
+          maxOutputTokens: 700
+        }
+      };
+
+      const models = ['gemini-3.8-flash', 'gemini-2.5-flash'];
+      let geminiError = null;
+      for (const model of models) {
+        try {
+          const geminiResponse = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            }
+          );
+          const result = await geminiResponse.json().catch(() => ({}));
+          if (!geminiResponse.ok) {
+            geminiError = new Error(result.error?.message || `Gemini returned ${geminiResponse.status}`);
+            continue;
+          }
+          const reply = result.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim();
+          if (!reply) {
+            geminiError = new Error('Gemini returned an empty answer');
+            continue;
+          }
+          return res.json({ reply, model });
+        } catch (error) {
+          geminiError = error;
+        }
+      }
+
+      console.error('Gemini assistant failed:', geminiError?.message || 'Unknown error');
+      return res.status(502).json({ error: 'تعذر الوصول إلى ميكو الذكية حالياً' });
+    }
+
+    if (!client) {
+      return res.status(200).json({
+        online: false,
+        mode: 'local',
+        database: 'IndexedDB (Local Device Storage)',
+        message: 'Running in standalone local storage mode on user device.'
+      });
+    }
+
+    try {
+      await ensureTables();
+    } catch (err) {
+      console.error('Database connection error:', err);
+      return res.status(500).json({ error: 'خطأ في الاتصال بقاعدة بيانات Turso: ' + err.message });
     }
 
     // --- MATERIALS ---
