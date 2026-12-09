@@ -14,6 +14,7 @@ const VoiceAssistant = {
   lastProcessedText: '',
   processedAt: 0,
   processingTranscript: false,
+  interimTimer: null,
   transcripts: [],
 
   init() {
@@ -137,11 +138,19 @@ const VoiceAssistant = {
         this.addMessage('assistant', message);
       }
     };
+    recognition.onnomatch = () => {
+      this.setStatus('سمعت صوتاً لكن لم أتعرف على الكلمات. أعِد الكلام بهدوء أو استخدم الكتابة.');
+      this.addMessage('assistant', 'لم أتعرف على الكلمات بوضوح. ممكن تقولها تاني أو تكتب سؤالك هنا.');
+    };
     recognition.onresult = (event) => {
       let interim = '';
       for (let index = event.resultIndex; index < event.results.length; index++) {
         const transcript = event.results[index][0].transcript.trim();
         if (event.results[index].isFinal) {
+          if (this.interimTimer) {
+            window.clearTimeout(this.interimTimer);
+            this.interimTimer = null;
+          }
           this.pendingInterim = '';
           this.handleTranscript(transcript);
         } else {
@@ -149,7 +158,16 @@ const VoiceAssistant = {
           this.pendingInterim = transcript;
         }
       }
-      if (interim) this.setStatus(`أسمع: ${interim}`);
+      if (interim) {
+        this.setStatus(`أسمع: ${interim}`);
+        if (this.interimTimer) window.clearTimeout(this.interimTimer);
+        this.interimTimer = window.setTimeout(() => {
+          const heard = this.pendingInterim;
+          this.pendingInterim = '';
+          this.interimTimer = null;
+          if (heard && !this.processingTranscript) this.handleTranscript(heard);
+        }, 900);
+      }
     };
     this.recognition = recognition;
   },
@@ -356,6 +374,7 @@ const VoiceAssistant = {
     this.addMessage('user', text);
     const command = this.stripWakeWords(text);
     this.setStatus(`جاري البحث عن: ${text}`);
+    this.speakHint = null;
 
     try {
       const [materials, products, production, invoices, settings, salesReps] = await Promise.all([
@@ -381,15 +400,20 @@ const VoiceAssistant = {
         salesReps,
         settings: settingsObject
       };
+      this.setStatus('جاري إرسال سؤالك إلى ميكو الذكية...');
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 30000);
       const response = await fetch('/api/assistant/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           message: text,
           snapshot,
           history: this.conversationHistory
         })
       });
+      window.clearTimeout(timeoutId);
       const result = await response.json().catch(() => ({}));
       if (response.ok && result.reply) {
         const reply = result.reply.trim();
