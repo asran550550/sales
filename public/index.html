@@ -12,7 +12,7 @@
   
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#c98860">
-  <link rel="stylesheet" href="css/style.css?v=3.3">
+  <link rel="stylesheet" href="css/style.css?v=3.4">
   <style>
 /* ==========================================================================
    RoseCosmetics - Luxury Cosmetic Manufacturing & Sales System
@@ -1750,6 +1750,10 @@ svg {
         </div>
 
         <div class="topbar-actions">
+          <button id="btn-voice-assistant" class="btn btn-secondary btn-sm voice-assistant-button" title="المساعد الصوتي الذكي">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="22"></line></svg>
+            <span>المساعد الصوتي</span>
+          </button>
           <button id="btn-topbar-developer" class="btn btn-secondary btn-sm" onclick="App.openDeveloperModal()" title="تواصل مع مطور البرنامج م/ محمود عسران">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
             <span>👨‍💻 م/ محمود عسران</span>
@@ -3594,15 +3598,31 @@ svg {
   <!-- Toasts Notifications -->
   <div id="toast-container"></div>
 
+  <!-- Voice Assistant Panel -->
+  <aside id="voice-assistant-panel" class="voice-assistant-panel" aria-live="polite">
+    <div class="voice-assistant-header">
+      <strong>المساعد الصوتي الذكي</strong>
+      <button id="btn-voice-assistant-close" type="button" aria-label="إغلاق">×</button>
+    </div>
+    <div id="voice-assistant-status" class="voice-assistant-status">اضغط «بدء الاستماع» وقل أمرك بصوت واضح.</div>
+    <div id="voice-assistant-log" class="voice-assistant-log"></div>
+    <div class="voice-assistant-actions">
+      <button id="btn-voice-assistant-start" type="button" class="btn btn-primary">بدء الاستماع</button>
+      <button id="btn-voice-assistant-stop" type="button" class="btn btn-secondary">إيقاف</button>
+      <button id="btn-voice-assistant-speak" type="button" class="btn btn-secondary">إعادة النتيجة</button>
+    </div>
+  </aside>
+
   <!-- Scripts -->
-  <script src="js/db.js?v=3.3"></script>
-  <script src="js/materials.js?v=3.3"></script>
-  <script src="js/products.js?v=3.3"></script>
-  <script src="js/pos.js?v=3.3"></script>
-  <script src="js/invoices.js?v=3.3"></script>
-  <script src="js/inventory.js?v=3.3"></script>
-  <script src="js/sales-reps.js?v=3.3"></script>
-  <script src="js/settings.js?v=3.3"></script>
-  <script src="js/app.js?v=3.3"></script>
+  <script src="js/db.js?v=3.4"></script>
+  <script src="js/materials.js?v=3.4"></script>
+  <script src="js/products.js?v=3.4"></script>
+  <script src="js/pos.js?v=3.4"></script>
+  <script src="js/invoices.js?v=3.4"></script>
+  <script src="js/inventory.js?v=3.4"></script>
+  <script src="js/sales-reps.js?v=3.4"></script>
+  <script src="js/settings.js?v=3.4"></script>
+  <script src="js/voice-assistant.js?v=3.4"></script>
+  <script src="js/app.js?v=3.4"></script>
 </body>
 </html>

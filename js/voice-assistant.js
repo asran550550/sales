@@ -1,0 +1,393 @@
+const VoiceAssistant = {
+  recognition: null,
+  speaking: false,
+  listening: false,
+  wakeLock: null,
+  transcripts: [],
+
+  init() {
+    this.injectStyles();
+    this.bindEvents();
+  },
+
+  injectStyles() {
+    if (document.getElementById('voice-assistant-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'voice-assistant-styles';
+    style.textContent = `
+      .voice-assistant-button { border-radius: 999px !important; gap: .45rem !important; }
+      .voice-assistant-button.listening { background: var(--danger) !important; color: #fff !important; animation: voicePulse 1.5s infinite; }
+      .voice-assistant-panel { position: fixed; z-index: 250; left: 1.25rem; bottom: 1.25rem; width: min(390px, calc(100vw - 2rem)); max-height: min(560px, calc(100vh - 2rem)); background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); display: none; flex-direction: column; overflow: hidden; }
+      .voice-assistant-panel.open { display: flex; }
+      .voice-assistant-header { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding:.85rem 1rem; background:var(--primary-gradient); color:#fff; }
+      .voice-assistant-header strong { font-size:1rem; }
+      .voice-assistant-header button { border:0; background:rgba(255,255,255,.18); color:#fff; border-radius:999px; width:32px; height:32px; cursor:pointer; }
+      .voice-assistant-status { padding:.65rem 1rem; color:var(--text-secondary); border-bottom:1px solid var(--border-light); font-size:.84rem; }
+      .voice-assistant-status.listening { color:var(--danger); font-weight:700; }
+      .voice-assistant-log { min-height:170px; max-height:300px; overflow-y:auto; padding:.85rem 1rem; display:flex; flex-direction:column; gap:.65rem; }
+      .voice-message { max-width:88%; padding:.65rem .75rem; border-radius:.75rem; line-height:1.65; white-space:pre-line; font-size:.86rem; }
+      .voice-message.user { align-self:flex-end; background:var(--primary-light); color:var(--text-primary); }
+      .voice-message.assistant { align-self:flex-start; background:var(--accent-light); color:var(--text-primary); }
+      .voice-assistant-actions { display:grid; grid-template-columns:1fr 1fr 1fr; gap:.65rem; padding:.85rem 1rem; border-top:1px solid var(--border-light); }
+      .voice-assistant-actions button { min-height:42px; }
+      @keyframes voicePulse { 0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.35)} 50%{box-shadow:0 0 0 8px rgba(239,68,68,0)} }
+      @media (max-width: 640px) { .voice-assistant-panel { left:.5rem; bottom:.5rem; width:calc(100vw - 1rem); max-height:calc(100vh - 1rem); } .voice-assistant-button span { display:none; } .voice-assistant-actions { grid-template-columns:1fr 1fr 1fr; } }
+    `;
+    document.head.appendChild(style);
+  },
+
+  bindEvents() {
+    const button = document.getElementById('btn-voice-assistant');
+    const panel = document.getElementById('voice-assistant-panel');
+    document.getElementById('btn-voice-assistant-close')?.addEventListener('click', () => panel?.classList.remove('open'));
+    document.getElementById('btn-voice-assistant-start')?.addEventListener('click', () => this.startListening());
+    document.getElementById('btn-voice-assistant-stop')?.addEventListener('click', () => this.stopListening());
+    document.getElementById('btn-voice-assistant-speak')?.addEventListener('click', () => this.repeatLastResponse());
+    button?.addEventListener('click', () => panel?.classList.toggle('open'));
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.listening) this.ensureRecognitionRunning();
+    });
+  },
+
+  isSupported() {
+    return !!(window.SpeechRecognition || window.webkitSpeechRecognition) && 'speechSynthesis' in window;
+  },
+
+  setupRecognition() {
+    if (this.recognition) return;
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) return;
+    const recognition = new Recognition();
+    recognition.lang = 'ar-EG';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      this.listening = true;
+      this.updateListeningUi();
+    };
+    recognition.onend = () => {
+      if (this.listening) window.setTimeout(() => this.ensureRecognitionRunning(), 250);
+      else this.updateListeningUi();
+    };
+    recognition.onerror = (event) => {
+      if (event.error === 'not-allowed') {
+        this.stopListening();
+        this.addMessage('assistant', 'لم يتم السماح باستخدام الميكروفون. فعّل إذن الميكروفون للمتصفح وحاول مرة أخرى.');
+        this.speak('لم يتم السماح باستخدام الميكروفون');
+      } else if (event.error !== 'no-speech') {
+        this.setStatus('تعذر سماع الصوت حالياً. سأحاول الاستماع مرة أخرى.');
+      }
+    };
+    recognition.onresult = (event) => {
+      let interim = '';
+      for (let index = event.resultIndex; index < event.results.length; index++) {
+        const transcript = event.results[index][0].transcript.trim();
+        if (event.results[index].isFinal) this.handleTranscript(transcript);
+        else interim = transcript;
+      }
+      if (interim) this.setStatus(`أسمع: ${interim}`);
+    };
+    this.recognition = recognition;
+  },
+
+  ensureRecognitionRunning() {
+    if (!this.listening || !this.recognition) return;
+    try { this.recognition.start(); } catch (_) {}
+  },
+
+  async startListening() {
+    if (!this.isSupported()) {
+      const message = 'المساعد الصوتي يحتاج متصفح Chrome أو Edge حديثاً على الهاتف أو الكمبيوتر.';
+      this.addMessage('assistant', message);
+      this.setStatus(message);
+      return;
+    }
+    this.setupRecognition();
+    if (!this.recognition) return;
+    this.listening = true;
+    this.updateListeningUi();
+    this.setStatus('جاري الاستماع...');
+    this.addMessage('assistant', 'المساعد الصوتي جاهز. قل مثلًا: «اقرأ تركيبة سيروم الذهب»، «كم رصيد زيت الأرجان»، أو «مبيعات اليوم».');
+    this.speak('المساعد الصوتي جاهز');
+    this.ensureRecognitionRunning();
+    this.requestWakeLock();
+  },
+
+  stopListening() {
+    this.listening = false;
+    if (this.recognition) {
+      try { this.recognition.stop(); } catch (_) {}
+    }
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    this.releaseWakeLock();
+    this.updateListeningUi();
+    this.setStatus('تم إيقاف الاستماع.');
+  },
+
+  async requestWakeLock() {
+    if (!('wakeLock' in navigator) || document.hidden) return;
+    try {
+      this.wakeLock = await navigator.wakeLock.request('screen');
+      this.wakeLock.addEventListener('release', () => { this.wakeLock = null; });
+    } catch (_) {}
+  },
+
+  async releaseWakeLock() {
+    if (!this.wakeLock) return;
+    try { await this.wakeLock.release(); } catch (_) {}
+    this.wakeLock = null;
+  },
+
+  updateListeningUi() {
+    const status = document.getElementById('voice-assistant-status');
+    const topButton = document.getElementById('btn-voice-assistant');
+    status?.classList.toggle('listening', this.listening);
+    topButton?.classList.toggle('listening', this.listening);
+  },
+
+  setStatus(text) {
+    const status = document.getElementById('voice-assistant-status');
+    if (status) status.textContent = text;
+  },
+
+  addMessage(role, text) {
+    const log = document.getElementById('voice-assistant-log');
+    if (!log) return;
+    const item = document.createElement('div');
+    item.className = `voice-message ${role}`;
+    item.textContent = text;
+    log.appendChild(item);
+    log.scrollTop = log.scrollHeight;
+  },
+
+  normalize(text) {
+    return String(text || '')
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ى/g, 'ي')
+      .replace(/ة/g, 'ه')
+      .replace(/[^\u0600-\u06FFa-zA-Z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  },
+
+  stripWakeWords(text) {
+    return this.normalize(text)
+      .replace(/^يا\s*(مساعد|مساعده|موسا)?\s*/, '')
+      .replace(/^(مساعد|مساعده)\s*/, '')
+      .trim();
+  },
+
+  findBestByName(items, text, nameField = 'name') {
+    const normalizedText = this.normalize(text);
+    let best = null;
+    let bestScore = 0;
+    for (const item of items || []) {
+      const name = this.normalize(item[nameField] || '');
+      if (!name) continue;
+      let score = 0;
+      if (normalizedText.includes(name)) score = name.length + 100;
+      else {
+        const words = name.split(' ').filter(word => word.length >= 2);
+        score = words.filter(word => normalizedText.includes(word)).length;
+      }
+      if (score > bestScore) {
+        best = item;
+        bestScore = score;
+      }
+    }
+    return bestScore > 0 ? best : null;
+  },
+
+  async handleTranscript(rawText) {
+    const text = rawText.trim();
+    if (!text) return;
+    this.addMessage('user', text);
+    const command = this.stripWakeWords(text);
+    this.setStatus(`تمت المقارنة: ${text}`);
+
+    if (/توقف|ايقاف|وقف الاستماع|اقفل المساعد/.test(command)) {
+      const response = 'تم إيقاف الاستماع.';
+      this.addMessage('assistant', response);
+      this.speak(response);
+      this.stopListening();
+      return;
+    }
+    if (/كرر|عيد|قولها تاني/.test(command)) {
+      this.repeatLastResponse();
+      return;
+    }
+
+    const [products, materials, invoices, reps] = await Promise.all([
+      db.getAll('products'),
+      db.getAll('materials'),
+      db.getAll('invoices'),
+      db.getAll('salesReps')
+    ]);
+
+    let response = '';
+
+    const navigation = [
+      ['الرئيسيه|القائمه الرئيسية|الداشبورد|لوحة التحكم', 'dashboard'],
+      ['الكاشير|نقطة البيع|فاتورة', 'pos'],
+      ['الخامات|المواد الخام', 'materials'],
+      ['المنتجات|التصنيع|التركيبات', 'products'],
+      ['الفواتير|المبيعات', 'invoices'],
+      ['المخزون|الجرد', 'inventory'],
+      ['مندوبين|المندوبين|العمولات', 'sales-reps'],
+      ['الاعدادات|الإعدادات', 'settings']
+    ];
+    if (/افتح|روح|انتقل|شغل/.test(command)) {
+      for (const [pattern, tab] of navigation) {
+        if (new RegExp(pattern).test(command)) {
+          App.switchTab(tab);
+          response = `تم فتح صفحة ${tab === 'dashboard' ? 'لوحة التحكم' : tab === 'pos' ? 'الكاشير' : tab === 'materials' ? 'المواد الخام' : tab === 'products' ? 'المنتجات والتصنيع' : tab === 'invoices' ? 'الفواتير' : tab === 'inventory' ? 'المخزون' : tab === 'sales-reps' ? 'مندوبو المبيعات' : 'الإعدادات'}.`;
+          break;
+        }
+      }
+    }
+
+    if (!response && /(تركيبه|تركيب|مكونات|محتويات|املي|إملي|مليني|اقرا|اقرأ)/.test(command)) {
+      const product = this.findBestByName(products, command);
+      if (product) {
+        const targetMatch = command.match(/(\d+(?:[.,]\d+)?)\s*(جرام|جم)/);
+        const targetWeight = targetMatch ? Number(targetMatch[1].replace(',', '.')) : Number(product.netWeight) || 0;
+        const baseWeight = Number(product.netWeight) || 0;
+        const scale = baseWeight > 0 && targetWeight > 0 ? targetWeight / baseWeight : 1;
+        const ingredients = (product.ingredients || []).map(ingredient => {
+          const grams = (Number(ingredient.grams) || 0) * scale;
+          return `${ingredient.materialName || 'مادة خام'}: ${this.formatNumber(grams)} جرام`;
+        });
+        response = `تركيبة ${product.name}${targetWeight ? ` بوزن ${this.formatNumber(targetWeight)} جرام` : ''}:\n${ingredients.join('\n')}`;
+      } else {
+        response = 'لم أجد منتجاً بهذا الاسم. قل اسم منتج مسجل بوضوح، مثل: اقرأ تركيبة اسم المنتج.';
+      }
+    }
+
+    if (!response && /(رصيد|متوفر|كمية|متاح).*(خامه|ماده|زيت|زبد)/.test(command)) {
+      const material = this.findBestByName(materials, command);
+      if (material) response = `رصيد ${material.name} الحالي ${this.formatNumber(Number(material.stockGrams) || 0)} جرام، أي ${this.formatNumber((Number(material.stockGrams) || 0) / 1000)} كجم.`;
+      else response = 'لم أحدد اسم المادة الخام. قل: كم رصيد اسم المادة.';
+    }
+
+    if (!response && /(رصيد|متوفر|كمية|متاح)/.test(command) && !/نواقص|نافد|منخفض/.test(command)) {
+      const product = this.findBestByName(products, command);
+      if (product) response = `رصيد ${product.name} الحالي ${this.formatNumber(Number(product.stockUnits) || 0)} عبوة.`;
+    }
+
+    if (!response && /(نواقص|نفاد|اقل من الحد|تحت الحد|المخزون المنخفض|الأصناف الناقصه)/.test(command)) {
+      const lowMaterials = materials.filter(item => (Number(item.stockGrams) || 0) <= (Number(item.minStockGrams) || 0));
+      const lowProducts = products.filter(item => (Number(item.stockUnits) || 0) <= (Number(item.minStockUnits) || 0));
+      const parts = [];
+      if (lowMaterials.length) parts.push(`مواد خام ناقصة: ${lowMaterials.map(item => item.name).join('، ')}`);
+      if (lowProducts.length) parts.push(`منتجات منخفضة: ${lowProducts.map(item => item.name).join('، ')}`);
+      response = parts.length ? parts.join('. ') : 'لا توجد حاليًا خامات أو منتجات منخفضة عن الحد الأدنى.';
+    }
+
+    const config = (await db.getSetting('appConfig')) || {};
+    const currency = config.currency || 'ج.م';
+    const completed = invoices.filter(invoice => invoice.status !== 'refunded');
+    if (!response && /(مبيعات|مبيعات اليوم|إجمالي المبيعات|اجمالي المبيعات)/.test(command)) {
+      const today = this.isTodayRequested(command);
+      const month = this.isMonthRequested(command);
+      let filtered = completed;
+      let period = 'الإجمالي';
+      if (today) {
+        filtered = filtered.filter(invoice => this.isSameDay(new Date(invoice.date), new Date()));
+        period = 'اليوم';
+      } else if (month) {
+        filtered = filtered.filter(invoice => this.isSameMonth(new Date(invoice.date), new Date()));
+        period = 'هذا الشهر';
+      }
+      const total = filtered.reduce((sum, invoice) => sum + (Number(invoice.total) || 0), 0);
+      response = `المبيعات ${period} هي ${this.formatNumber(total)} ${currency} من ${filtered.length} فاتورة مكتملة.`;
+    }
+
+    if (!response && /(ارباح|أرباح|الربح|صافي الربح)/.test(command)) {
+      const today = this.isTodayRequested(command);
+      const month = this.isMonthRequested(command);
+      let filtered = completed;
+      let period = 'الإجمالي';
+      if (today) {
+        filtered = filtered.filter(invoice => this.isSameDay(new Date(invoice.date), new Date()));
+        period = 'اليوم';
+      } else if (month) {
+        filtered = filtered.filter(invoice => this.isSameMonth(new Date(invoice.date), new Date()));
+        period = 'هذا الشهر';
+      }
+      const profit = filtered.reduce((sum, invoice) => sum + (Number(invoice.netProfit) || 0), 0);
+      response = `صافي الربح ${period} هو ${this.formatNumber(profit)} ${currency}.`;
+    }
+
+    if (!response && /(عموله|عمولات)/.test(command)) {
+      const rep = this.findBestByName(reps, command);
+      if (rep) {
+        const commission = completed
+          .filter(invoice => Number(invoice.salesRepId) === Number(rep.id))
+          .reduce((sum, invoice) => sum + (Number.isFinite(Number(invoice.commissionAmount)) ? Number(invoice.commissionAmount) : Math.max(0, (Number(invoice.netProfit) || 0) * 0.10)), 0);
+        response = `إجمالي عمولة ${rep.name} هو ${this.formatNumber(commission)} ${currency}.`;
+      } else response = 'لم أجد اسم مندوب المبيعات. قل: عمولة مندوب ويذكر اسمه.';
+    }
+
+    if (!response && /(مساعدة|تقدر تعمل ايه|ممكن تعمل ايه|اوامر|أوامر)/.test(command)) {
+      response = 'يمكنني قراءة تركيبة منتج، وذكر رصيد خامة أو منتج، وعرض النواقص، وفتح الصفحات، وقراءة مبيعات وأرباح اليوم أو الشهر أو الإجمالي.';
+    }
+
+    if (!response) response = 'لم أفهم الأمر. قل: اقرأ تركيبة، كم رصيد، النواقص، مبيعات اليوم، أرباح الشهر، أو افتح صفحة المنتجات.';
+
+    this.lastResponse = response;
+    this.addMessage('assistant', response);
+    this.speak(response);
+  },
+
+  isTodayRequested(text) {
+    return /(اليوم|نهارده|يوميه|اليومية)/.test(text);
+  },
+
+  isMonthRequested(text) {
+    return /(الشهر|شهريه|الشهرية)/.test(text);
+  },
+
+  isSameDay(first, second) {
+    return first.getFullYear() === second.getFullYear() && first.getMonth() === second.getMonth() && first.getDate() === second.getDate();
+  },
+
+  isSameMonth(first, second) {
+    return first.getFullYear() === second.getFullYear() && first.getMonth() === second.getMonth();
+  },
+
+  formatNumber(value) {
+    return Number(value || 0).toLocaleString('ar-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  },
+
+  repeatLastResponse() {
+    if (!this.lastResponse) {
+      const message = 'لا توجد إجابة سابقة لإعادة قراءتها.';
+      this.addMessage('assistant', message);
+      this.speak(message);
+      return;
+    }
+    this.speak(this.lastResponse);
+  },
+
+  speak(text) {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'ar-EG';
+    utterance.rate = 0.92;
+    utterance.pitch = 1;
+    const voices = window.speechSynthesis.getVoices();
+    const arabicVoice = voices.find(voice => /^ar\b/i.test(voice.lang)) ||
+      voices.find(voice => /arabic|egypt/i.test(`${voice.name} ${voice.lang}`));
+    if (arabicVoice) utterance.voice = arabicVoice;
+    this.speaking = true;
+    utterance.onend = () => { this.speaking = false; };
+    utterance.onerror = () => { this.speaking = false; };
+    window.speechSynthesis.speak(utterance);
+  }
+};
