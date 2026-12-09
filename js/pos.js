@@ -416,7 +416,7 @@ const POS = {
               <th style="text-align:right;">الصنف</th>
               <th style="text-align:center;">الكمية</th>
               <th style="text-align:left;">السعر</th>
-              <th style="text-align:left;">الإجرامالي</th>
+              <th style="text-align:left;">الإجمالي</th>
             </tr>
           </thead>
           <tbody>
@@ -433,7 +433,7 @@ const POS = {
 
         <div class="rc-totals">
           <div style="display:flex; justify-content:space-between; font-size:11px;">
-            <span>المجراموع:</span>
+            <span>المجموع:</span>
             <span>${(invoice.subtotal).toFixed(2)} ${curr}</span>
           </div>
           ${invoice.discount > 0 ? `

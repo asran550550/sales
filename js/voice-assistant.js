@@ -375,8 +375,8 @@ const VoiceAssistant = {
       this.setStatus('تم الرد على التسجيل الصوتي.');
     } catch (error) {
       const message = error.name === 'AbortError'
-        ? 'استغرق فهم الصوت وقتاً أطول من المعتاد. أعد الجراملة أو استخدم الكتابة.'
-        : 'تعذر فهم التسجيل الصوتي حالياً. أعد الجراملة بهدوء أو استخدم الكتابة.';
+        ? 'استغرق فهم الصوت وقتاً أطول من المعتاد. أعد الالجملة أو استخدم الكتابة.'
+        : 'تعذر فهم التسجيل الصوتي حالياً. أعد الالجملة بهدوء أو استخدم الكتابة.';
       this.lastResponse = message;
       this.addMessage('assistant', message);
       this.speak(message);
@@ -659,11 +659,11 @@ const VoiceAssistant = {
     const config = (await db.getSetting('appConfig')) || {};
     const currency = config.currency || 'ج.م';
     const completed = invoices.filter(invoice => invoice.status !== 'refunded');
-    if (!response && /(مبيعات|مبيعات اليوم|إجرامالي المبيعات|اجرامالي المبيعات)/.test(command)) {
+    if (!response && /(مبيعات|مبيعات اليوم|إجمالي المبيعات|اجرامالي المبيعات)/.test(command)) {
       const today = this.isTodayRequested(command);
       const month = this.isMonthRequested(command);
       let filtered = completed;
-      let period = 'الإجرامالي';
+      let period = 'الإجمالي';
       if (today) {
         filtered = filtered.filter(invoice => this.isSameDay(new Date(invoice.date), new Date()));
         period = 'اليوم';
@@ -679,7 +679,7 @@ const VoiceAssistant = {
       const today = this.isTodayRequested(command);
       const month = this.isMonthRequested(command);
       let filtered = completed;
-      let period = 'الإجرامالي';
+      let period = 'الإجمالي';
       if (today) {
         filtered = filtered.filter(invoice => this.isSameDay(new Date(invoice.date), new Date()));
         period = 'اليوم';
@@ -697,7 +697,7 @@ const VoiceAssistant = {
         const commission = completed
           .filter(invoice => Number(invoice.salesRepId) === Number(rep.id))
           .reduce((sum, invoice) => sum + (Number.isFinite(Number(invoice.commissionAmount)) ? Number(invoice.commissionAmount) : Math.max(0, (Number(invoice.netProfit) || 0) * 0.10)), 0);
-        response = `إجرامالي عمولة ${rep.name} هو ${this.formatNumber(commission)} ${currency}.`;
+        response = `إجمالي عمولة ${rep.name} هو ${this.formatNumber(commission)} ${currency}.`;
       } else response = 'لم أجد اسم مندوب المبيعات. قل: عمولة مندوب ويذكر اسمه.';
     }
 

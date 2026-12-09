@@ -504,7 +504,7 @@ const App = {
     });
     el.innerHTML = `
       <div class="chart-donut" style="background:conic-gradient(${stops.join(',')})">
-        <div class="chart-donut-inner"><strong>${total.toLocaleString('en-US', { maximumFractionDigits: 1 })}</strong><span>${suffix || 'إجرامالي'}</span></div>
+        <div class="chart-donut-inner"><strong>${total.toLocaleString('en-US', { maximumFractionDigits: 1 })}</strong><span>${suffix || 'إجمالي'}</span></div>
       </div>
       <div class="chart-legend">
         ${entries.map(([label, value], index) => `
@@ -593,7 +593,7 @@ const App = {
 // Register Service Worker for mobile offline PWA with proactive update check
 if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=3.18').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=3.19').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

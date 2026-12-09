@@ -736,7 +736,7 @@ const ProductsManager = {
     await this.refreshMaterialsList();
     const products = await db.getAll('products');
     if (products.length === 0) {
-      App.toast('لا توجد منتجات مسجلة لاشتقاق الحجرام منها. يرجى إضافة منتج بتركيبة 1000 جرام أولاً', 'warning');
+      App.toast('لا توجد منتجات مسجلة لاشتقاق الجرام منها. يرجى إضافة منتج بتركيبة 1000 جرام أولاً', 'warning');
       return;
     }
 
@@ -816,7 +816,7 @@ const ProductsManager = {
     if (targetSizeLabel) targetSizeLabel.textContent = `${targetWeight} جرام`;
 
     const totalBadge = document.getElementById('derive-total-scaled-weight-badge');
-    if (totalBadge) totalBadge.textContent = `إجرامالي الوزن: ${targetWeight} جرام (${(ratio * 100).toFixed(1)}%)`;
+    if (totalBadge) totalBadge.textContent = `إجمالي الوزن: ${targetWeight} جرام (${(ratio * 100).toFixed(1)}%)`;
 
     // Propose Name and Code
     const nameInput = document.getElementById('derive-prod-name');
@@ -1105,7 +1105,7 @@ const ProductsManager = {
       return;
     }
 
-    const newWeightStr = prompt(`الوزن الحالي لمجراموع المكونات هو ${currentTotalGrams} جرام.\nأدخل الوزن الجديد المطلوب (بالجرام) لتطبيق نفس المعادلة والنسب:`, '100');
+    const newWeightStr = prompt(`الوزن الحالي لمجموع المكونات هو ${currentTotalGrams} جرام.\nأدخل الوزن الجديد المطلوب (بالجرام) لتطبيق نفس المعادلة والنسب:`, '100');
     if (!newWeightStr) return;
 
     const targetWeight = parseFloat(newWeightStr);
