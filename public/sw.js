@@ -13,7 +13,9 @@ const ASSETS = [
   './js/settings.js?v=3.22',
   './js/voice-assistant.js?v=3.22',
   './js/app.js?v=3.22',
-  './manifest.json'
+  './manifest.json',
+  './assets/icon-192.svg?v=3.22',
+  './assets/icon-512.svg?v=3.22'
 ];
 
 self.addEventListener('install', (event) => {

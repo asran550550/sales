@@ -3711,6 +3711,9 @@ svg {
     </button>
   </nav>
 
+  <!-- PWA Install Button -->
+  <button id="install-pwa-btn" type="button" aria-label="تثبيت روز على الشاشة الرئيسية" title="تثبيت روز على الشاشة الرئيسية">📲</button>
+
   <!-- Print Container (Thermal & A4) -->
   <div id="print-area"></div>
 
@@ -3736,6 +3739,14 @@ svg {
     </div>
   </aside>
 
+  <style>
+    #install-pwa-btn{position:fixed;right:1rem;bottom:86px;z-index:1000;background:var(--primary);color:#fff;border:none;border-radius:50%;width:56px;height:56px;box-shadow:0 4px 14px rgba(0,0,0,0.28);display:none;align-items:center;justify-content:center;cursor:pointer;font-size:1.35rem;line-height:1;padding:0;backdrop-filter:blur(4px)}
+    #install-pwa-btn:active{transform:scale(0.92)}
+    #install-pwa-btn::after{content:"تثبيت التطبيق";position:absolute;bottom:68px;right:0;left:0;text-align:center;font-size:0.7rem;background:rgba(23,27,38,0.9);color:#fff;padding:3px 8px;border-radius:4px;white-space:nowrap;opacity:0;transition:opacity .2s;pointer-events:none}
+    #install-pwa-btn:hover::after{opacity:1}
+    @media (max-width: 480px){ #install-pwa-btn{bottom:80px} }
+  </style>
+
   <!-- Scripts -->
   <script src="js/db.js?v=3.22"></script>
   <script src="js/materials.js?v=3.22"></script>
@@ -3747,5 +3758,32 @@ svg {
   <script src="js/settings.js?v=3.22"></script>
   <script src="js/voice-assistant.js?v=3.22"></script>
   <script src="js/app.js?v=3.22"></script>
+  <script>
+    (function(){
+      var btn=document.getElementById('install-pwa-btn');
+      if(!btn) return;
+      var deferred=null;
+      window.addEventListener('beforeinstallprompt',function(e){
+        e.preventDefault();
+        deferred=e;
+        btn.style.display='flex';
+      });
+      btn.addEventListener('click',function(){
+        if(!deferred) return;
+        deferred.prompt().then(function(choice){
+          return choice.userChoice;
+        }).then(function(result){
+          if(result && result.outcome==='accepted'){
+            btn.style.display='none';
+            try{ if(window.App&&window.App.toast) window.App.toast('تمت إضافة روز إلى الشاشة الرئيسية','success'); }catch(_){}
+          }
+        }).catch(function(err){ console.warn('فشل تثبيت PWA', err); }).finally(function(){
+          deferred=null;
+          btn.style.display='none';
+        });
+      });
+      window.addEventListener('appinstalled',function(){ deferred=null; btn.style.display='none'; });
+    })();
+  </script>
 </body>
 </html>
