@@ -9,6 +9,10 @@ const VoiceAssistant = {
   lastRecognitionError: '',
   audioContext: null,
   analyser: null,
+  pendingInterim: '',
+  lastProcessedText: '',
+  processedAt: 0,
+  processingTranscript: false,
   transcripts: [],
 
   init() {
@@ -90,6 +94,11 @@ const VoiceAssistant = {
     };
     recognition.onend = () => {
       if (this.listening && !this.recognitionPausedForSpeech) {
+        if (this.pendingInterim && !this.processingTranscript) {
+          const interim = this.pendingInterim;
+          this.pendingInterim = '';
+          window.setTimeout(() => this.handleTranscript(interim), 100);
+        }
         this.recognitionRetryCount += 1;
         const delay = Math.min(1500, 250 * this.recognitionRetryCount);
         window.setTimeout(() => this.ensureRecognitionRunning(), delay);
@@ -131,8 +140,13 @@ const VoiceAssistant = {
       let interim = '';
       for (let index = event.resultIndex; index < event.results.length; index++) {
         const transcript = event.results[index][0].transcript.trim();
-        if (event.results[index].isFinal) this.handleTranscript(transcript);
-        else interim = transcript;
+        if (event.results[index].isFinal) {
+          this.pendingInterim = '';
+          this.handleTranscript(transcript);
+        } else {
+          interim = transcript;
+          this.pendingInterim = transcript;
+        }
       }
       if (interim) this.setStatus(`أسمع: ${interim}`);
     };
@@ -332,15 +346,22 @@ const VoiceAssistant = {
   async handleTranscript(rawText) {
     const text = rawText.trim();
     if (!text) return;
+    const now = Date.now();
+    const normalizedText = this.normalize(text);
+    if (normalizedText === this.lastProcessedText && now - this.processedAt < 2500) return;
+    this.lastProcessedText = normalizedText;
+    this.processedAt = now;
+    this.processingTranscript = true;
     this.addMessage('user', text);
     const command = this.stripWakeWords(text);
-    this.setStatus(`تمت المقارنة: ${text}`);
+    this.setStatus(`جاري البحث عن: ${text}`);
 
     if (/عدل|تعديل|غير|حذف|امسح|اضف|أضف|اصنع|تصنيع|شحن|تزويد|نفذ بيع|اعمل فاتوره|اعمل فاتورة|افتح/.test(command)) {
       const response = 'أنا مساعد للقراءة والاستعلام فقط. لا أستطيع تعديل البرنامج أو تنفيذ إضافة أو حذف أو تصنيع أو بيع.';
       this.lastResponse = response;
       this.addMessage('assistant', response);
       this.speak(response);
+      this.processingTranscript = false;
       return;
     }
 
@@ -349,10 +370,12 @@ const VoiceAssistant = {
       this.addMessage('assistant', response);
       this.speak(response);
       this.stopListening();
+      this.processingTranscript = false;
       return;
     }
     if (/كرر|عيد|قولها تاني/.test(command)) {
       this.repeatLastResponse();
+      this.processingTranscript = false;
       return;
     }
 
@@ -456,6 +479,7 @@ const VoiceAssistant = {
     this.lastResponse = response;
     this.addMessage('assistant', response);
     this.speak(response);
+    this.processingTranscript = false;
   },
 
   isTodayRequested(text) {
