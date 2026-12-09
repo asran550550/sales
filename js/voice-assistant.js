@@ -5,6 +5,10 @@ const VoiceAssistant = {
   wakeLock: null,
   microphoneStream: null,
   recognitionPausedForSpeech: false,
+  recognitionRetryCount: 0,
+  lastRecognitionError: '',
+  audioContext: null,
+  analyser: null,
   transcripts: [],
 
   init() {
@@ -80,14 +84,21 @@ const VoiceAssistant = {
 
     recognition.onstart = () => {
       this.listening = true;
+      this.recognitionRetryCount = 0;
       this.setStatus('ميكو تستمع الآن. تكلم بصوت واضح.');
       this.updateListeningUi();
     };
     recognition.onend = () => {
-      if (this.listening && !this.recognitionPausedForSpeech) window.setTimeout(() => this.ensureRecognitionRunning(), 250);
-      else this.updateListeningUi();
+      if (this.listening && !this.recognitionPausedForSpeech) {
+        this.recognitionRetryCount += 1;
+        const delay = Math.min(1500, 250 * this.recognitionRetryCount);
+        window.setTimeout(() => this.ensureRecognitionRunning(), delay);
+      } else {
+        this.updateListeningUi();
+      }
     };
     recognition.onerror = (event) => {
+      this.lastRecognitionError = event.error || '';
       if (event.error === 'not-allowed') {
         this.stopListening();
         this.addMessage('assistant', 'لم يتم السماح باستخدام الميكروفون. فعّل إذن الميكروفون للمتصفح وحاول مرة أخرى.');
@@ -103,14 +114,17 @@ const VoiceAssistant = {
         this.addMessage('assistant', message);
         this.speak(message);
       } else if (event.error === 'network') {
-        this.stopListening();
-        const message = 'تعذر اتصال ميكو بخدمة التعرف الصوتي. تأكد من اتصال الإنترنت ثم اضغط زر ميكو مرة أخرى.';
+        const message = 'تعذر اتصال ميكو بخدمة التعرف الصوتي بسبب الشبكة. تحقق من الإنترنت وانتظر ثواني قبل الكلام.';
         this.addMessage('assistant', message);
         this.speak(message);
       } else if (event.error === 'no-speech') {
         this.setStatus('لم أسمع صوتاً. اقترب من الميكروفون واضغط ميكو مرة أخرى.');
-      } else if (event.error !== 'no-speech') {
-        this.setStatus('تعذر سماع الصوت حالياً. سأحاول الاستماع مرة أخرى.');
+      } else if (event.error === 'aborted') {
+        if (this.listening) window.setTimeout(() => this.ensureRecognitionRunning(), 500);
+      } else {
+        const message = `تعذر تشغيل التعرف الصوتي (${event.error || 'خطأ غير معروف'}).`;
+        this.setStatus(message);
+        this.addMessage('assistant', message);
       }
     };
     recognition.onresult = (event) => {
@@ -137,6 +151,12 @@ const VoiceAssistant = {
       this.setStatus(message);
       return;
     }
+    if (!window.isSecureContext) {
+      const message = 'لا يمكن تشغيل الميكروفون إلا عبر HTTPS أو localhost.';
+      this.addMessage('assistant', message);
+      this.setStatus(message);
+      return;
+    }
     this.setupRecognition();
     if (!this.recognition) return;
     this.listening = true;
@@ -150,12 +170,48 @@ const VoiceAssistant = {
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       }).then(stream => {
         this.microphoneStream = stream;
+        this.startMicrophoneMonitor(stream);
       }).catch(() => {
         const message = 'لم يتم منح إذن الميكروفون. افتح إعدادات الموقع ثم اسمح بالميكروفون واضغط ميكو مرة أخرى.';
         this.setStatus(message);
         this.addMessage('assistant', message);
       });
     }
+  },
+
+  startMicrophoneMonitor(stream) {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!this.audioContext) this.audioContext = new AudioContextClass();
+      const source = this.audioContext.createMediaStreamSource(stream);
+      this.analyser = this.audioContext.createAnalyser();
+      this.analyser.fftSize = 256;
+      source.connect(this.analyser);
+      const samples = new Uint8Array(this.analyser.frequencyBinCount);
+      let detectedVoice = false;
+      const monitor = () => {
+        if (!this.listening || !this.analyser) return;
+        this.analyser.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (const sample of samples) {
+          const centered = (sample - 128) / 128;
+          sum += centered * centered;
+        }
+        const level = Math.sqrt(sum / samples.length);
+        if (level > 0.035) {
+          if (!detectedVoice) {
+            detectedVoice = true;
+            this.setStatus('تم استقبال صوت من الميكروفون. تكلم بأمر واضح.');
+          }
+        } else if (detectedVoice) {
+          detectedVoice = false;
+          this.setStatus('ميكو تستمع الآن.');
+        }
+        window.requestAnimationFrame(monitor);
+      };
+      window.requestAnimationFrame(monitor);
+    } catch (_) {}
   },
 
   stopListening() {
@@ -168,6 +224,7 @@ const VoiceAssistant = {
       this.microphoneStream.getTracks().forEach(track => track.stop());
       this.microphoneStream = null;
     }
+    this.analyser = null;
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     this.releaseWakeLock();
     this.updateListeningUi();
