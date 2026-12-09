@@ -364,7 +364,7 @@ const App = {
                 <span class="badge badge-secondary" style="font-size:0.7rem; margin-right:4px;">مادة خام</span>
               </div>
               <div style="text-align:left;">
-                <span class="badge badge-danger">المتبقي: ${(m.stockGrams || 0).toLocaleString()} جم</span>
+                <span class="badge badge-danger">المتبقي: ${(m.stockGrams || 0).toLocaleString()} جرام</span>
                 <button class="btn btn-sm btn-secondary" style="margin-right:6px;" onclick="MaterialsManager.openStockModal(${m.id})">تزويد</button>
               </div>
             </div>
@@ -504,7 +504,7 @@ const App = {
     });
     el.innerHTML = `
       <div class="chart-donut" style="background:conic-gradient(${stops.join(',')})">
-        <div class="chart-donut-inner"><strong>${total.toLocaleString('en-US', { maximumFractionDigits: 1 })}</strong><span>${suffix || 'إجمالي'}</span></div>
+        <div class="chart-donut-inner"><strong>${total.toLocaleString('en-US', { maximumFractionDigits: 1 })}</strong><span>${suffix || 'إجرامالي'}</span></div>
       </div>
       <div class="chart-legend">
         ${entries.map(([label, value], index) => `
@@ -593,7 +593,7 @@ const App = {
 // Register Service Worker for mobile offline PWA with proactive update check
 if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=3.16').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=3.18').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

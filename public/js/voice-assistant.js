@@ -375,8 +375,8 @@ const VoiceAssistant = {
       this.setStatus('تم الرد على التسجيل الصوتي.');
     } catch (error) {
       const message = error.name === 'AbortError'
-        ? 'استغرق فهم الصوت وقتاً أطول من المعتاد. أعد الجملة أو استخدم الكتابة.'
-        : 'تعذر فهم التسجيل الصوتي حالياً. أعد الجملة بهدوء أو استخدم الكتابة.';
+        ? 'استغرق فهم الصوت وقتاً أطول من المعتاد. أعد الجراملة أو استخدم الكتابة.'
+        : 'تعذر فهم التسجيل الصوتي حالياً. أعد الجراملة بهدوء أو استخدم الكتابة.';
       this.lastResponse = message;
       this.addMessage('assistant', message);
       this.speak(message);
@@ -622,7 +622,7 @@ const VoiceAssistant = {
     if (!response && /(تركيبه|تركيب|مكونات|محتويات|املي|إملي|مليني|اقرا|اقرأ)/.test(command)) {
       const product = this.findBestByName(products, command);
       if (product) {
-        const targetMatch = command.match(/(\d+(?:[.,]\d+)?)\s*(جرام|جم)/);
+        const targetMatch = command.match(/(\d+(?:[.,]\d+)?)\s*(جرام|جرام)/);
         const targetWeight = targetMatch ? Number(targetMatch[1].replace(',', '.')) : Number(product.netWeight) || 0;
         const baseWeight = Number(product.netWeight) || 0;
         const scale = baseWeight > 0 && targetWeight > 0 ? targetWeight / baseWeight : 1;
@@ -638,7 +638,7 @@ const VoiceAssistant = {
 
     if (!response && /(رصيد|متوفر|كمية|متاح).*(خامه|ماده|زيت|زبد)/.test(command)) {
       const material = this.findBestByName(materials, command);
-      if (material) response = `رصيد ${material.name} الحالي ${this.formatNumber(Number(material.stockGrams) || 0)} جرام، أي ${this.formatNumber((Number(material.stockGrams) || 0) / 1000)} كجم.`;
+      if (material) response = `رصيد ${material.name} الحالي ${this.formatNumber(Number(material.stockGrams) || 0)} جرام، أي ${this.formatNumber((Number(material.stockGrams) || 0) / 1000)} كجرام.`;
       else response = 'لم أحدد اسم المادة الخام. قل: كم رصيد اسم المادة.';
     }
 
@@ -659,11 +659,11 @@ const VoiceAssistant = {
     const config = (await db.getSetting('appConfig')) || {};
     const currency = config.currency || 'ج.م';
     const completed = invoices.filter(invoice => invoice.status !== 'refunded');
-    if (!response && /(مبيعات|مبيعات اليوم|إجمالي المبيعات|اجمالي المبيعات)/.test(command)) {
+    if (!response && /(مبيعات|مبيعات اليوم|إجرامالي المبيعات|اجرامالي المبيعات)/.test(command)) {
       const today = this.isTodayRequested(command);
       const month = this.isMonthRequested(command);
       let filtered = completed;
-      let period = 'الإجمالي';
+      let period = 'الإجرامالي';
       if (today) {
         filtered = filtered.filter(invoice => this.isSameDay(new Date(invoice.date), new Date()));
         period = 'اليوم';
@@ -679,7 +679,7 @@ const VoiceAssistant = {
       const today = this.isTodayRequested(command);
       const month = this.isMonthRequested(command);
       let filtered = completed;
-      let period = 'الإجمالي';
+      let period = 'الإجرامالي';
       if (today) {
         filtered = filtered.filter(invoice => this.isSameDay(new Date(invoice.date), new Date()));
         period = 'اليوم';
@@ -697,7 +697,7 @@ const VoiceAssistant = {
         const commission = completed
           .filter(invoice => Number(invoice.salesRepId) === Number(rep.id))
           .reduce((sum, invoice) => sum + (Number.isFinite(Number(invoice.commissionAmount)) ? Number(invoice.commissionAmount) : Math.max(0, (Number(invoice.netProfit) || 0) * 0.10)), 0);
-        response = `إجمالي عمولة ${rep.name} هو ${this.formatNumber(commission)} ${currency}.`;
+        response = `إجرامالي عمولة ${rep.name} هو ${this.formatNumber(commission)} ${currency}.`;
       } else response = 'لم أجد اسم مندوب المبيعات. قل: عمولة مندوب ويذكر اسمه.';
     }
 

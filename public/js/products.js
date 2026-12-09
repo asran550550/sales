@@ -219,7 +219,7 @@ const ProductsManager = {
         <tr>
           <td colspan="9" style="text-align:center; padding: 2.5rem 1rem; color: var(--text-muted);">
             <div style="font-size:1.1rem; font-weight:700; color:var(--text-primary); margin-bottom:0.5rem;">لا توجد منتجات مسجلة حالياً</div>
-            <p style="font-size:0.85rem; margin-bottom:1rem;">يمكنك شحن نماذج لمستحضرات التجميل (سيروم، كريمات، مقشرات بتركيباتها وتكاليفها) بضغطة زر واحدة:</p>
+            <p style="font-size:0.85rem; margin-bottom:1rem;">يمكنك شحن نماذج لمستحضرات التجراميل (سيروم، كريمات، مقشرات بتركيباتها وتكاليفها) بضغطة زر واحدة:</p>
             <div style="display:flex; justify-content:center; gap:0.75rem;">
               <button class="btn btn-primary" onclick="SettingsManager.handleResetDemoData()">
                 🌸 شحن منتجات وخامات تجريبية الآن
@@ -244,7 +244,7 @@ const ProductsManager = {
           <td><strong style="color: var(--primary-dark);">${p.code || '-'}</strong></td>
           <td>
             <strong>${p.name}</strong>
-            <div style="font-size:0.75rem; color:var(--text-secondary);">${(p.ingredients || []).length} مكونات خام (${p.netWeight || 0} جم)</div>
+            <div style="font-size:0.75rem; color:var(--text-secondary);">${(p.ingredients || []).length} مكونات خام (${p.netWeight || 0} جرام)</div>
           </td>
           <td><span class="badge badge-secondary">${p.category || 'عام'}</span></td>
           <td>
@@ -264,9 +264,9 @@ const ProductsManager = {
           </td>
           <td>
             <div style="display:flex; gap: 0.35rem; align-items:center;">
-              <button class="btn btn-sm btn-scale" onclick="ProductsManager.openDeriveSizeModal(${p.id})" title="تطبيق معادلة التركيبة على حجم جديد (100 جم، 50 جم...)">
+              <button class="btn btn-sm btn-scale" onclick="ProductsManager.openDeriveSizeModal(${p.id})" title="تطبيق معادلة التركيبة على حجرام جديد (100 جرام، 50 جرام...)">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1z"></path><path d="M2 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1z"></path><path d="M7 21h10"></path><path d="M12 3v18"></path><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"></path></svg>
-                توليد حجم
+                توليد حجرام
               </button>
               <button class="btn btn-sm btn-accent" onclick="ProductsManager.openBatchModal(${p.id})" title="تشغيل خط إنتاج لخصم المواد الخام وتعبئة المنتج">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
@@ -293,7 +293,7 @@ const ProductsManager = {
     if (!dropdown) return;
     const cats = [...new Set(products.map(p => p.category).filter(Boolean))];
     const curVal = dropdown.value;
-    dropdown.innerHTML = `<option value="all">جميع التصنيفات</option>` + cats.map(c => 
+    dropdown.innerHTML = `<option value="all">جميع التصنيفات</option>` + cats.map(c =>
       `<option value="${c}" ${c === curVal ? 'selected' : ''}>${c}</option>`
     ).join('');
   },
@@ -376,7 +376,7 @@ const ProductsManager = {
     const optionsHtml = this.cachedMaterials.map(m => {
       const isSel = String(m.id) === String(selectedMatId);
       return `<option value="${m.id}" data-cost="${m.costPerGram}" data-stock="${m.stockGrams}" ${isSel ? 'selected' : ''}>
-        ${m.name} (${(m.costPerGram || 0).toFixed(3)} ج/جم | متاح: ${m.stockGrams || 0} جم)
+        ${m.name} (${(m.costPerGram || 0).toFixed(3)} ج/جرام | متاح: ${m.stockGrams || 0} جرام)
       </option>`;
     }).join('');
 
@@ -391,7 +391,7 @@ const ProductsManager = {
         <input type="number" step="0.01" min="0.01" class="form-control ing-grams" placeholder="الوزن بالجرام" value="${gramsVal}" required>
       </div>
       <div>
-        <span class="ing-unit-cost-preview" style="font-size:0.8rem; color:var(--text-secondary);">0.00 ج/جم</span>
+        <span class="ing-unit-cost-preview" style="font-size:0.8rem; color:var(--text-secondary);">0.00 ج/جرام</span>
       </div>
       <div>
         <strong class="ing-total-cost-preview" style="color:var(--primary-dark); font-size:0.9rem;">0.00</strong>
@@ -414,7 +414,7 @@ const ProductsManager = {
       const grams = parseFloat(inp.value) || 0;
       const totalCost = costPerGram * grams;
 
-      row.querySelector('.ing-unit-cost-preview').textContent = `${costPerGram.toFixed(3)} /جم`;
+      row.querySelector('.ing-unit-cost-preview').textContent = `${costPerGram.toFixed(3)} /جرام`;
       row.querySelector('.ing-total-cost-preview').textContent = `${totalCost.toFixed(2)}`;
       this.recalculateProductCost();
     };
@@ -632,16 +632,16 @@ const ProductsManager = {
         <div style="display:flex; justify-content:space-between; align-items:center; padding:0.5rem 0; border-bottom:1px dashed var(--border);">
           <div>
             <strong>${ing.materialName || (mat ? mat.name : 'مادة')}</strong>
-            <span style="font-size:0.75rem; color:var(--text-secondary);">(${ing.grams} جم / عبوة)</span>
+            <span style="font-size:0.75rem; color:var(--text-secondary);">(${ing.grams} جرام / عبوة)</span>
           </div>
           <div style="text-align:left;">
             <div>
               <strong style="color:${isSufficient ? 'var(--text-primary)' : 'var(--danger)'};">
-                المطلوب: ${requiredGrams.toLocaleString()} جم
+                المطلوب: ${requiredGrams.toLocaleString()} جرام
               </strong>
             </div>
             <div style="font-size:0.75rem; color:${isSufficient ? 'var(--success)' : 'var(--danger)'};">
-              ${isSufficient ? `متوفر بالمخزن (${currentStock.toLocaleString()} جم)` : `عجز بالمخزن! (المتاح: ${currentStock.toLocaleString()} جم فقط)`}
+              ${isSufficient ? `متوفر بالمخزن (${currentStock.toLocaleString()} جرام)` : `عجز بالمخزن! (المتاح: ${currentStock.toLocaleString()} جرام فقط)`}
             </div>
           </div>
         </div>
@@ -693,7 +693,7 @@ const ProductsManager = {
     const curr = config.currency || 'ج.م';
 
     document.getElementById('recipe-view-title').textContent = `بطاقة تركيبة وتكاليف: ${product.name} (${product.code})`;
-    document.getElementById('recipe-net-weight').textContent = `${product.netWeight || 0} جم`;
+    document.getElementById('recipe-net-weight').textContent = `${product.netWeight || 0} جرام`;
     document.getElementById('recipe-total-cost').textContent = `${(product.totalCost || 0).toFixed(2)} ${curr}`;
     document.getElementById('recipe-selling-price').textContent = `${(product.sellingPrice || 0).toFixed(2)} ${curr}`;
     document.getElementById('recipe-profit-val').textContent = `+${((product.sellingPrice || 0) - (product.totalCost || 0)).toFixed(2)} ${curr}`;
@@ -702,7 +702,7 @@ const ProductsManager = {
     tbody.innerHTML = (product.ingredients || []).map(ing => `
       <tr>
         <td><strong>${ing.materialName}</strong></td>
-        <td><strong>${ing.grams} جم</strong></td>
+        <td><strong>${ing.grams} جرام</strong></td>
         <td>${(ing.costPerGram || 0).toFixed(3)} ${curr}</td>
         <td><strong>${(ing.totalCost || 0).toFixed(2)} ${curr}</strong></td>
       </tr>
@@ -730,13 +730,13 @@ const ProductsManager = {
   },
 
   // --- Size Derivation & Formula Scaling Feature ---
-  // (اشتقاق حجم جديد وتطبيق نفس معادلة الـ 1000 جم)
+  // (اشتقاق حجرام جديد وتطبيق نفس معادلة الـ 1000 جرام)
 
   async openDeriveSizeModal(productId = null) {
     await this.refreshMaterialsList();
     const products = await db.getAll('products');
     if (products.length === 0) {
-      App.toast('لا توجد منتجات مسجلة لاشتقاق الحجم منها. يرجى إضافة منتج بتركيبة 1000 جم أولاً', 'warning');
+      App.toast('لا توجد منتجات مسجلة لاشتقاق الحجرام منها. يرجى إضافة منتج بتركيبة 1000 جرام أولاً', 'warning');
       return;
     }
 
@@ -746,7 +746,7 @@ const ProductsManager = {
     // Populate products dropdown (Highlighting 1000g products)
     select.innerHTML = products.map(p => {
       const is1000 = (Number(p.netWeight) === 1000);
-      const badgeText = is1000 ? '⭐ تركيبة 1000 جم (كيلو)' : `${p.netWeight || 0} جم`;
+      const badgeText = is1000 ? '⭐ تركيبة 1000 جرام (كيلو)' : `${p.netWeight || 0} جرام`;
       return `<option value="${p.id}" ${productId && Number(p.id) === Number(productId) ? 'selected' : ''}>
         ${p.name} (${badgeText} | ${p.code})
       </option>`;
@@ -810,20 +810,20 @@ const ProductsManager = {
     if (ratioPercentElem) ratioPercentElem.textContent = `${(ratio * 100).toFixed(2)}%`;
 
     const ratioFractionElem = document.getElementById('derive-ratio-fraction');
-    if (ratioFractionElem) ratioFractionElem.textContent = `(${targetWeight} جم ÷ ${baseWeight} جم)`;
+    if (ratioFractionElem) ratioFractionElem.textContent = `(${targetWeight} جرام ÷ ${baseWeight} جرام)`;
 
     const targetSizeLabel = document.getElementById('derive-target-size-label');
-    if (targetSizeLabel) targetSizeLabel.textContent = `${targetWeight} جم`;
+    if (targetSizeLabel) targetSizeLabel.textContent = `${targetWeight} جرام`;
 
     const totalBadge = document.getElementById('derive-total-scaled-weight-badge');
-    if (totalBadge) totalBadge.textContent = `إجمالي الوزن: ${targetWeight} جم (${(ratio * 100).toFixed(1)}%)`;
+    if (totalBadge) totalBadge.textContent = `إجرامالي الوزن: ${targetWeight} جرام (${(ratio * 100).toFixed(1)}%)`;
 
     // Propose Name and Code
     const nameInput = document.getElementById('derive-prod-name');
     const codeInput = document.getElementById('derive-prod-code');
     if (nameInput && (isFullReset || !nameInput.value || nameInput.dataset.auto === nameInput.value)) {
-      const cleanBaseName = (baseProduct.name || '').replace(/\s*-\s*\d+\s*(جم|مل|g|ml)/gi, '').trim();
-      nameInput.value = `${cleanBaseName} - ${targetWeight} جم`;
+      const cleanBaseName = (baseProduct.name || '').replace(/\s*-\s*\d+\s*(جرام|مل|g|ml)/gi, '').trim();
+      nameInput.value = `${cleanBaseName} - ${targetWeight} جرام`;
       nameInput.dataset.auto = nameInput.value;
     }
     if (codeInput && (isFullReset || !codeInput.value || codeInput.dataset.auto === codeInput.value)) {
@@ -868,9 +868,9 @@ const ProductsManager = {
       return `
         <tr>
           <td><strong>${ing.materialName || (mat ? mat.name : 'مادة')}</strong></td>
-          <td><span style="color:var(--text-secondary);">${ing.grams} جم</span></td>
-          <td><strong style="color:#7c3aed;">${scaledG} جم</strong></td>
-          <td>${costPerGram.toFixed(3)} ج/جم</td>
+          <td><span style="color:var(--text-secondary);">${ing.grams} جرام</span></td>
+          <td><strong style="color:#7c3aed;">${scaledG} جرام</strong></td>
+          <td>${costPerGram.toFixed(3)} ج/جرام</td>
           <td><strong>${itemCost.toFixed(2)} ج.م</strong></td>
         </tr>
       `;
@@ -935,7 +935,7 @@ const ProductsManager = {
       const stockG = mat ? (mat.stockGrams || 0) : 0;
       if (stockG < reqGrams) {
         allSufficient = false;
-        shortages.push(`${ing.materialName}: مطلوب ${reqGrams.toLocaleString()} جم، المتاح ${stockG.toLocaleString()} جم`);
+        shortages.push(`${ing.materialName}: مطلوب ${reqGrams.toLocaleString()} جرام، المتاح ${stockG.toLocaleString()} جرام`);
       }
     });
 
@@ -992,7 +992,7 @@ const ProductsManager = {
       sellingPrice,
       stockUnits: 0,
       minStockUnits: 5,
-      notes: `مشتق بمعادلة نسبية من (${this.currentDerivedBaseProduct.name} - ${this.currentDerivedBaseProduct.netWeight || 1000} جم)`,
+      notes: `مشتق بمعادلة نسبية من (${this.currentDerivedBaseProduct.name} - ${this.currentDerivedBaseProduct.netWeight || 1000} جرام)`,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -1002,10 +1002,10 @@ const ProductsManager = {
       const newProdId = (createdRes && typeof createdRes === 'object' && createdRes.id) ? createdRes.id : (typeof createdRes === 'number' ? createdRes : null);
 
       if (isInstantProduce && produceQty > 0 && newProdId) {
-        await db.produceBatch(newProdId, produceQty, produceNotes || `إنتاج أولي لحجم ${targetWeight} جم`);
+        await db.produceBatch(newProdId, produceQty, produceNotes || `إنتاج أولي لحجرام ${targetWeight} جرام`);
         App.toast(`تم إنشاء المنتج الجديد (${name}) وتصنيع ${produceQty} عبوة بنجاح وخصم الخامات من المخزن!`, 'success');
       } else {
-        App.toast(`تم حفظ المنتج الجديد (${name}) بنجاح بتطبيق معادلة الـ 1000 جم`, 'success');
+        App.toast(`تم حفظ المنتج الجديد (${name}) بنجاح بتطبيق معادلة الـ 1000 جرام`, 'success');
       }
 
       App.closeModal('modal-derive-size');
@@ -1026,7 +1026,7 @@ const ProductsManager = {
     select.innerHTML = '<option value="">-- اختر تركيبة أساسية --</option>' + products.map(p => {
       const is1000 = (Number(p.netWeight) === 1000);
       const mark = is1000 ? '⭐ ' : '';
-      return `<option value="${p.id}">${mark}${p.name} (${p.netWeight || 0} جم)</option>`;
+      return `<option value="${p.id}">${mark}${p.name} (${p.netWeight || 0} جرام)</option>`;
     }).join('');
   },
 
@@ -1072,8 +1072,8 @@ const ProductsManager = {
 
     const nameInput = document.getElementById('prod-name');
     if (nameInput && (!nameInput.value || nameInput.value.includes('PRD-'))) {
-      const cleanBaseName = (baseProduct.name || '').replace(/\s*-\s*\d+\s*(جم|مل|g|ml)/gi, '').trim();
-      nameInput.value = `${cleanBaseName} - ${targetWeight} جم`;
+      const cleanBaseName = (baseProduct.name || '').replace(/\s*-\s*\d+\s*(جرام|مل|g|ml)/gi, '').trim();
+      nameInput.value = `${cleanBaseName} - ${targetWeight} جرام`;
     }
     const catInput = document.getElementById('prod-category');
     if (catInput && !catInput.value && baseProduct.category) {
@@ -1081,7 +1081,7 @@ const ProductsManager = {
     }
 
     this.recalculateProductCost();
-    App.toast(`تم تطبيق تركيبة (${baseProduct.name}) على حجم ${targetWeight} جم بنجاح`, 'success');
+    App.toast(`تم تطبيق تركيبة (${baseProduct.name}) على حجرام ${targetWeight} جرام بنجاح`, 'success');
   },
 
   scaleCurrentFormula() {
@@ -1105,7 +1105,7 @@ const ProductsManager = {
       return;
     }
 
-    const newWeightStr = prompt(`الوزن الحالي لمجموع المكونات هو ${currentTotalGrams} جم.\nأدخل الوزن الجديد المطلوب (بالجرام) لتطبيق نفس المعادلة والنسب:`, '100');
+    const newWeightStr = prompt(`الوزن الحالي لمجراموع المكونات هو ${currentTotalGrams} جرام.\nأدخل الوزن الجديد المطلوب (بالجرام) لتطبيق نفس المعادلة والنسب:`, '100');
     if (!newWeightStr) return;
 
     const targetWeight = parseFloat(newWeightStr);
@@ -1129,7 +1129,7 @@ const ProductsManager = {
     }
 
     this.recalculateProductCost();
-    App.toast(`تم تحجيم التركيبة بنجاح من ${currentTotalGrams} جم إلى ${targetWeight} جم بنفس النسب`, 'success');
+    App.toast(`تم تحجيم التركيبة بنجاح من ${currentTotalGrams} جرام إلى ${targetWeight} جرام بنفس النسب`, 'success');
   }
 };
 

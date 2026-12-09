@@ -127,9 +127,9 @@ const POS = {
             ${isOutOfStock ? 'نفد الرصيد' : `${stock} عبوة`}
           </span>
           <div>
-            <div class="product-badge-cat">${prod.category || 'مستحضرات تجميل'}</div>
+            <div class="product-badge-cat">${prod.category || 'مستحضرات تجراميل'}</div>
             <h4>${prod.name}</h4>
-            <div style="font-size:0.75rem; color:var(--text-muted);">كود: ${prod.code || '-'} | ${prod.netWeight || 0} جم</div>
+            <div style="font-size:0.75rem; color:var(--text-muted);">كود: ${prod.code || '-'} | ${prod.netWeight || 0} جرام</div>
           </div>
           <div class="price-row">
             <span class="price">${(prod.sellingPrice || 0).toFixed(2)}</span>
@@ -382,7 +382,7 @@ const POS = {
     const receiptHtml = `
       <div class="receipt-thermal">
         <div class="rc-header">
-          <div class="rc-title">${config.storeName || 'مستحضرات تجميل'}</div>
+          <div class="rc-title">${config.storeName || 'مستحضرات تجراميل'}</div>
           <div style="font-size:11px;">${config.storeSubtitle || ''}</div>
           <div style="font-size:11px;">هاتف: ${config.phone || '-'}</div>
           <div style="font-size:10px;">${config.address || ''}</div>
@@ -416,7 +416,7 @@ const POS = {
               <th style="text-align:right;">الصنف</th>
               <th style="text-align:center;">الكمية</th>
               <th style="text-align:left;">السعر</th>
-              <th style="text-align:left;">الإجمالي</th>
+              <th style="text-align:left;">الإجرامالي</th>
             </tr>
           </thead>
           <tbody>
@@ -433,7 +433,7 @@ const POS = {
 
         <div class="rc-totals">
           <div style="display:flex; justify-content:space-between; font-size:11px;">
-            <span>المجموع:</span>
+            <span>المجراموع:</span>
             <span>${(invoice.subtotal).toFixed(2)} ${curr}</span>
           </div>
           ${invoice.discount > 0 ? `

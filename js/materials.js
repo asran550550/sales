@@ -116,16 +116,16 @@ const MaterialsManager = {
           <td><span class="badge badge-secondary">${m.category || 'عام'}</span></td>
           <td>
             <strong>${(m.costPerGram || 0).toFixed(3)} ${curr}</strong>
-            <span style="font-size:0.75rem; color:var(--text-secondary);">(${((m.costPerGram || 0) * 1000).toFixed(1)} ${curr}/كجم)</span>
+            <span style="font-size:0.75rem; color:var(--text-secondary);">(${((m.costPerGram || 0) * 1000).toFixed(1)} ${curr}/كجرام)</span>
           </td>
           <td>
             <span class="badge ${isLow ? 'badge-danger' : 'badge-success'}">
-              ${(m.stockGrams || 0).toLocaleString()} جم
+              ${(m.stockGrams || 0).toLocaleString()} جرام
             </span>
-            <div style="font-size:0.75rem; color:var(--text-muted);">${kgStock} كجم</div>
+            <div style="font-size:0.75rem; color:var(--text-muted);">${kgStock} كجرام</div>
           </td>
           <td>
-            <span style="font-size:0.8rem; color:var(--text-secondary);">${(m.minStockGrams || 0).toLocaleString()} جم</span>
+            <span style="font-size:0.8rem; color:var(--text-secondary);">${(m.minStockGrams || 0).toLocaleString()} جرام</span>
           </td>
           <td>
             <strong>${totalVal} ${curr}</strong>
@@ -257,7 +257,7 @@ const MaterialsManager = {
 
     document.getElementById('stock-supply-mat-id').value = item.id;
     document.getElementById('stock-supply-title').textContent = `تزويد رصيد: ${item.name}`;
-    document.getElementById('stock-current-grams').textContent = `${(item.stockGrams || 0).toLocaleString()} جم (${((item.stockGrams || 0) / 1000).toFixed(2)} كجم)`;
+    document.getElementById('stock-current-grams').textContent = `${(item.stockGrams || 0).toLocaleString()} جرام (${((item.stockGrams || 0) / 1000).toFixed(2)} كجرام)`;
     document.getElementById('stock-add-grams').value = '';
     document.getElementById('stock-add-notes').value = '';
 
@@ -282,7 +282,7 @@ const MaterialsManager = {
     item.updatedAt = new Date().toISOString();
     await db.update('materials', item);
 
-    App.toast(`تم إضافة ${addedGrams.toLocaleString()} جم إلى رصيد "${item.name}"`, 'success');
+    App.toast(`تم إضافة ${addedGrams.toLocaleString()} جرام إلى رصيد "${item.name}"`, 'success');
     App.closeModal('modal-stock-supply');
     await this.render();
     if (window.App) await App.updateDashboard();

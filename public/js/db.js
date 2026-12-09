@@ -22,6 +22,23 @@ class CosmeticsDB {
     return this.useApi ? true : this.db;
   }
 
+  normalizeGramTerminology(value) {
+    if (typeof value === 'string') {
+      return value.replace(/(^|[^\u0600-\u06FF])جم(?=$|[^\u0600-\u06FF])/g, '$1جرام');
+    }
+    if (Array.isArray(value)) {
+      return value.map(item => this.normalizeGramTerminology(item));
+    }
+    if (value && typeof value === 'object') {
+      const normalized = {};
+      Object.entries(value).forEach(([key, item]) => {
+        normalized[key] = this.normalizeGramTerminology(item);
+      });
+      return normalized;
+    }
+    return value;
+  }
+
   async init() {
     // Check if hosted on an online server providing /api
     if (typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http')) {
@@ -115,7 +132,7 @@ class CosmeticsDB {
     const existing = await this.getSetting('appConfig');
     if (!existing) {
       await this.setSetting('appConfig', {
-        storeName: 'روز لافندر لمستحضرات التجميل الطبيعية',
+        storeName: 'روز لافندر لمستحضرات التجراميل الطبيعية',
         storeSubtitle: 'تصنيع ومبيعات العناية بالبشرة والشعر',
         currency: 'ج.م',
         phone: '01012345678',
@@ -158,7 +175,8 @@ class CosmeticsDB {
     if (this.useApi) {
       try {
         const res = await fetch(`/api/${storeName}`);
-        return await res.json();
+        const result = await res.json();
+        return this.normalizeGramTerminology(result);
       } catch (e) {
         console.error(`API getAll ${storeName} error:`, e);
       }
@@ -167,7 +185,7 @@ class CosmeticsDB {
       const tx = this.db.transaction(storeName, 'readonly');
       const store = tx.objectStore(storeName);
       const req = store.getAll();
-      req.onsuccess = () => resolve(req.result || []);
+      req.onsuccess = () => resolve(this.normalizeGramTerminology(req.result || []));
       req.onerror = () => reject(req.error);
     });
   }
@@ -346,7 +364,7 @@ class CosmeticsDB {
       }
       const totalGramsNeeded = (Number(ing.grams) || 0) * unitsToProduce;
       if (mat.stockGrams < totalGramsNeeded) {
-        throw new Error(`رصيد المادة الخام "${mat.name}" غير كافٍ. المطلوب: ${totalGramsNeeded.toLocaleString()} جم، المتاح حالياً: ${mat.stockGrams.toLocaleString()} جم`);
+        throw new Error(`رصيد المادة الخام "${mat.name}" غير كافٍ. المطلوب: ${totalGramsNeeded.toLocaleString()} جرام، المتاح حالياً: ${mat.stockGrams.toLocaleString()} جرام`);
       }
       neededMaterials.push({
         material: mat,
@@ -985,7 +1003,7 @@ class CosmeticsDB {
       { code: 'RM-009', name: 'مستحلب شمعي Polawax', category: 'مستحلبات ومثبتات', costPerGram: 0.15, costPerKg: 150, stockGrams: 2500, minStockGrams: 500, supplier: 'كيميكال لاب', notes: 'مستحلب آمن غير أيوني' },
       { code: 'RM-010', name: 'مادة حافظة كوزموجارد (Cosgard)', category: 'مواد حافظة', costPerGram: 0.60, costPerKg: 600, stockGrams: 900, minStockGrams: 200, supplier: 'إيكوسيرت جروب', notes: 'معتمدة عضوياً آمنة للبشرة' },
       { code: 'RM-011', name: 'مستخلص الألوفيرا جل نقي', category: 'مائيات ومستخلصات', costPerGram: 0.08, costPerKg: 80, stockGrams: 8000, minStockGrams: 1000, supplier: 'النباتات الطبية', notes: 'مرطب مهدئ فائق' },
-      { code: 'RM-012', name: 'حبيبات السكر البني والمشمش للتقشير', category: 'مقشرات ومساحيق', costPerGram: 0.05, costPerKg: 50, stockGrams: 10000, minStockGrams: 2000, supplier: 'موردي التجميل', notes: 'حبيبات ناعمة لا تخدش البشرة' }
+      { code: 'RM-012', name: 'حبيبات السكر البني والمشمش للتقشير', category: 'مقشرات ومساحيق', costPerGram: 0.05, costPerKg: 50, stockGrams: 10000, minStockGrams: 2000, supplier: 'موردي التجراميل', notes: 'حبيبات ناعمة لا تخدش البشرة' }
     ];
 
     for (const m of sampleMaterials) {
@@ -1028,7 +1046,7 @@ class CosmeticsDB {
       },
       {
         code: 'PRD-102',
-        name: 'كريم زبدة الشيا والأرغان الفائق 100 جم',
+        name: 'كريم زبدة الشيا والأرغان الفائق 100 جرام',
         category: 'كريمات وترطيب',
         netWeight: 100, // 100 grams
         ingredients: [
@@ -1055,7 +1073,7 @@ class CosmeticsDB {
       },
       {
         code: 'PRD-103',
-        name: 'مقشر الجسم باللافندر والسكر البني 200 جم',
+        name: 'مقشر الجسم باللافندر والسكر البني 200 جرام',
         category: 'مقشرات وعناية بالجسم',
         netWeight: 200,
         ingredients: [
@@ -1102,7 +1120,7 @@ class CosmeticsDB {
       },
       {
         code: 'PRD-1000',
-        name: 'كريم الأساس والترطيب الفائق (معادلة 1000 جم)',
+        name: 'كريم الأساس والترطيب الفائق (معادلة 1000 جرام)',
         category: 'كريمات وترطيب',
         netWeight: 1000,
         ingredients: [
@@ -1124,7 +1142,7 @@ class CosmeticsDB {
         sellingPrice: 0,
         stockUnits: 15,
         minStockUnits: 3,
-        notes: 'التركيبة الأساسية المحسوبة على حجم الكيلو (1000 جم) لاشتقاق وتوليد العبوات بأحجام مختلفة',
+        notes: 'التركيبة الأساسية المحسوبة على حجرام الكيلو (1000 جرام) لاشتقاق وتوليد العبوات بأحجام مختلفة',
         createdAt: new Date().toISOString()
       }
     ];

@@ -147,7 +147,7 @@ async function ensureTables() {
   const setRes = await client.execute({ sql: "SELECT * FROM settings WHERE key = 'appConfig'", args: [] });
   if (setRes.rows.length === 0) {
     const initialConfig = {
-      storeName: 'روز لافندر لمستحضرات التجميل الطبيعية',
+      storeName: 'روز لافندر لمستحضرات التجراميل الطبيعية',
       storeSubtitle: 'تصنيع ومبيعات العناية بالبشرة والشعر',
       currency: 'ج.م',
       phone: '01012345678',
@@ -188,7 +188,7 @@ async function seedDemoData() {
     { code: 'RM-009', name: 'مستحلب شمعي Polawax', category: 'مستحلبات ومثبتات', costPerGram: 0.15, costPerKg: 150, stockGrams: 2500, minStockGrams: 500, supplier: 'كيميكال لاب', notes: 'مستحلب آمن غير أيوني' },
     { code: 'RM-010', name: 'مادة حافظة كوزموجارد (Cosgard)', category: 'مواد حافظة', costPerGram: 0.60, costPerKg: 600, stockGrams: 900, minStockGrams: 200, supplier: 'إيكوسيرت جروب', notes: 'معتمدة عضوياً آمنة للبشرة' },
     { code: 'RM-011', name: 'مستخلص الألوفيرا جل نقي', category: 'مائيات ومستخلصات', costPerGram: 0.08, costPerKg: 80, stockGrams: 8000, minStockGrams: 1000, supplier: 'النباتات الطبية', notes: 'مرطب مهدئ فائق' },
-    { code: 'RM-012', name: 'حبيبات السكر البني والمشمش للتقشير', category: 'مقشرات ومساحيق', costPerGram: 0.05, costPerKg: 50, stockGrams: 10000, minStockGrams: 2000, supplier: 'موردي التجميل', notes: 'حبيبات ناعمة لا تخدش البشرة' }
+    { code: 'RM-012', name: 'حبيبات السكر البني والمشمش للتقشير', category: 'مقشرات ومساحيق', costPerGram: 0.05, costPerKg: 50, stockGrams: 10000, minStockGrams: 2000, supplier: 'موردي التجراميل', notes: 'حبيبات ناعمة لا تخدش البشرة' }
   ];
 
   for (const m of sampleMaterials) {
@@ -230,7 +230,7 @@ async function seedDemoData() {
     },
     {
       code: 'PRD-102',
-      name: 'كريم زبدة الشيا والأرغان الفائق 100 جم',
+      name: 'كريم زبدة الشيا والأرغان الفائق 100 جرام',
       category: 'كريمات وترطيب',
       netWeight: 100,
       ingredients: [
@@ -256,7 +256,7 @@ async function seedDemoData() {
     },
     {
       code: 'PRD-103',
-      name: 'مقشر الجسم باللافندر والسكر البني 200 جم',
+      name: 'مقشر الجسم باللافندر والسكر البني 200 جرام',
       category: 'مقشرات وعناية بالجسم',
       netWeight: 200,
       ingredients: [
@@ -426,10 +426,10 @@ module.exports = async (req, res) => {
       }
 
       const history = Array.isArray(req.body?.history) ? req.body.history.slice(-12) : [];
-      const systemPrompt = `أنت ميكو، مساعد ذكي باللهجة المصرية العامية لطالب/صاحب مصنع ومستحضرات تجميل.
+      const systemPrompt = `أنت ميكو، مساعد ذكي باللهجة المصرية العامية لطالب/صاحب مصنع ومستحضرات تجراميل.
 تحدثي وكأنك صديقة عملية وذكية، بأمانة ووضوح وحب، من غير مبالغة أو تمثيل شخصيات خيالية.
 استخدمي بيانات snapshot فقط للإجابة عن معلومات البرنامج ولا تخميني قيمة غير موجودة.
-إذا سئلت عن تركيبة، اذكري اسم المادة والوزن بالجرام فقط مع المقارنة بالحجم المطلوب إن ذُكر.
+إذا سئلت عن تركيبة، اذكري اسم المادة والوزن بالجرام فقط مع المقارنة بالحجرام المطلوب إن ذُكر.
 إذا سئلت عن رصيد، اذكري الرقم والوحدة وحدود الطلب إن كانت موجودة.
 إذا سئلت عن مبيعات أو أرباح، احسبيها من الفواتير المكتملة فقط، ولا تحسبى الفواتير المسترجعة.
 لا تعدلي أي بيانات ولا تنفذي أي بيع أو تصنيع أو حذف أو إضافة. لا تنشئي أرقاماً أو حقائق غير موجودة في snapshot.
@@ -618,7 +618,7 @@ ${JSON.stringify(snapshot || {}).slice(0, 45000)}`;
         if (!mat) return res.status(400).json({ error: `المادة الخام "${ing.materialName}" غير موجودة` });
         const gramsNeeded = (Number(ing.grams) || 0) * quantity;
         if ((mat.stockGrams || 0) < gramsNeeded) {
-          return res.status(400).json({ error: `رصيد المادة الخام "${mat.name}" غير كافٍ. المطلوب: ${gramsNeeded} جم، المتوفر: ${mat.stockGrams} جم` });
+          return res.status(400).json({ error: `رصيد المادة الخام "${mat.name}" غير كافٍ. المطلوب: ${gramsNeeded} جرام، المتوفر: ${mat.stockGrams} جرام` });
         }
         needed.push({ mat, gramsNeeded, cost: gramsNeeded * (mat.costPerGram || 0) });
       }

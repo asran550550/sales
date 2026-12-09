@@ -84,7 +84,7 @@ const SettingsManager = {
 
     const config = (await db.getSetting('appConfig')) || {};
     
-    config.storeName = document.getElementById('setting-store-name').value.trim() || 'روز لمستحضرات التجميل';
+    config.storeName = document.getElementById('setting-store-name').value.trim() || 'روز لمستحضرات التجراميل';
     config.storeSubtitle = document.getElementById('setting-store-sub').value.trim();
     config.currency = document.getElementById('setting-currency').value.trim() || 'ج.م';
     config.phone = document.getElementById('setting-phone').value.trim();
@@ -167,7 +167,7 @@ const SettingsManager = {
     }
 
     let csv = '\uFEFF'; // UTF-8 BOM for Excel Arabic support
-    csv += 'رقم الفاتورة,التاريخ,اسم العميل,الهاتف,عدد الأصناف,المجموع,الخصم,الضريبة,الصافي النهائي,صافي الربح,طريقة الدفع,الحالة\n';
+    csv += 'رقم الفاتورة,التاريخ,اسم العميل,الهاتف,عدد الأصناف,المجراموع,الخصم,الضريبة,الصافي النهائي,صافي الربح,طريقة الدفع,الحالة\n';
 
     invoices.forEach(inv => {
       const dateStr = new Date(inv.date).toLocaleDateString('ar-EG');
@@ -187,7 +187,7 @@ const SettingsManager = {
     }
 
     let csv = '\uFEFF';
-    csv += 'كود المنتج,اسم المنتج,التصنيف,الوزن الصافي (جم),تكلفة المواد الخام,تكلفة التغليف,المصنعية,التكلفة الإجمالية,سعر البيع,هامش الربح,الرصيد المتاح بالمخزن\n';
+    csv += 'كود المنتج,اسم المنتج,التصنيف,الوزن الصافي (جرام),تكلفة المواد الخام,تكلفة التغليف,المصنعية,التكلفة الإجرامالية,سعر البيع,هامش الربح,الرصيد المتاح بالمخزن\n';
 
     products.forEach(p => {
       csv += `"${p.code}","${p.name}","${p.category || ''}",${p.netWeight || 0},${p.rawMaterialsCost || 0},${p.packagingCost || 0},${p.laborCost || 0},${p.totalCost || 0},${p.sellingPrice || 0},"${p.profitMargin}%",${p.stockUnits || 0}\n`;
@@ -211,7 +211,7 @@ const SettingsManager = {
 
   async handleResetDemoData(skipConfirm = false) {
     if (!skipConfirm) {
-      if (!confirm('هل ترغب في شحن البيانات التجريبية لمستحضرات التجميل الآن (زيوت طبيعية، زبدة شيا، سيروم فيتامين سي، كريمات ترطيب، فواتير عينة)؟')) return;
+      if (!confirm('هل ترغب في شحن البيانات التجريبية لمستحضرات التجراميل الآن (زيوت طبيعية، زبدة شيا، سيروم فيتامين سي، كريمات ترطيب، فواتير عينة)؟')) return;
     }
 
     try {

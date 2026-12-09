@@ -94,7 +94,7 @@ const InventoryManager = {
             <td><strong>${m.code || '-'}</strong></td>
             <td><strong>${m.name}</strong></td>
             <td><span class="badge badge-secondary">${m.category || 'عام'}</span></td>
-            <td><strong>${(m.stockGrams || 0).toLocaleString()} جم</strong> (${((m.stockGrams || 0) / 1000).toFixed(2)} كجم)</td>
+            <td><strong>${(m.stockGrams || 0).toLocaleString()} جرام</strong> (${((m.stockGrams || 0) / 1000).toFixed(2)} كجرام)</td>
             <td>${(m.costPerGram || 0).toFixed(3)} ${curr}</td>
             <td><strong>${totalVal} ${curr}</strong></td>
             <td>
