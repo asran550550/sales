@@ -19,6 +19,7 @@ const VoiceAssistant = {
   mediaChunks: [],
   mediaSegmentTimer: null,
   isSendingAudio: false,
+  suppressMicUntil: 0,
   transcripts: [],
 
   init() {
@@ -267,8 +268,12 @@ const VoiceAssistant = {
       };
       this.mediaRecorder.onstop = () => {
         const chunks = this.mediaChunks.splice(0);
-        if (chunks.length && this.listening) this.sendRecordedAudio(chunks);
-        if (this.listening && !this.mediaRecorder?.recordingRestartBlocked) this.restartMediaRecorder();
+        if (chunks.length && this.listening && !this.speaking && Date.now() >= this.suppressMicUntil) {
+          this.sendRecordedAudio(chunks);
+        }
+        if (this.listening && !this.speaking && !this.recognitionPausedForSpeech && !this.mediaRecorder?.recordingRestartBlocked) {
+          this.restartMediaRecorder();
+        }
       };
       this.mediaRecorder.start(500);
       this.mediaSegmentTimer = window.setInterval(() => {
@@ -293,8 +298,10 @@ const VoiceAssistant = {
       };
       this.mediaRecorder.onstop = () => {
         const chunks = this.mediaChunks.splice(0);
-        if (chunks.length && this.listening) this.sendRecordedAudio(chunks);
-        if (this.listening) this.restartMediaRecorder();
+        if (chunks.length && this.listening && !this.speaking && Date.now() >= this.suppressMicUntil) {
+          this.sendRecordedAudio(chunks);
+        }
+        if (this.listening && !this.speaking && !this.recognitionPausedForSpeech) this.restartMediaRecorder();
       };
       this.mediaRecorder.start(500);
     } catch (_) {
@@ -383,6 +390,7 @@ const VoiceAssistant = {
   stopListening() {
     this.listening = false;
     this.recognitionPausedForSpeech = false;
+    this.suppressMicUntil = 0;
     if (this.recognition) {
       try { this.recognition.stop(); } catch (_) {}
     }
@@ -738,6 +746,16 @@ const VoiceAssistant = {
   speak(text) {
     if (!('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
+    this.speaking = true;
+    this.suppressMicUntil = Date.now() + 3000;
+    if (this.mediaSegmentTimer) {
+      window.clearInterval(this.mediaSegmentTimer);
+      this.mediaSegmentTimer = null;
+    }
+    if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
+      try { this.mediaRecorder.stop(); } catch (_) {}
+    }
+    this.mediaChunks = [];
     if (this.listening && this.recognition) {
       this.recognitionPausedForSpeech = true;
       try { this.recognition.stop(); } catch (_) {}
@@ -754,16 +772,23 @@ const VoiceAssistant = {
       voices.find(voice => /^ar\b/i.test(voice.lang)) ||
       voices.find(voice => /arabic|egypt|hoda|laila|salma/i.test(`${voice.name} ${voice.lang}`));
     if (arabicVoice) utterance.voice = arabicVoice;
-    this.speaking = true;
     utterance.onend = () => {
       this.speaking = false;
       this.recognitionPausedForSpeech = false;
-      window.setTimeout(() => this.ensureRecognitionRunning(), 350);
+      this.suppressMicUntil = Date.now() + 1200;
+      window.setTimeout(() => {
+        if (this.listening && this.microphoneStream) this.startMediaRecorder(this.microphoneStream);
+        this.ensureRecognitionRunning();
+      }, 1400);
     };
     utterance.onerror = () => {
       this.speaking = false;
       this.recognitionPausedForSpeech = false;
-      window.setTimeout(() => this.ensureRecognitionRunning(), 350);
+      this.suppressMicUntil = Date.now() + 1200;
+      window.setTimeout(() => {
+        if (this.listening && this.microphoneStream) this.startMediaRecorder(this.microphoneStream);
+        this.ensureRecognitionRunning();
+      }, 1400);
     };
     window.speechSynthesis.speak(utterance);
   }

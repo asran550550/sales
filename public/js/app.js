@@ -593,7 +593,7 @@ const App = {
 // Register Service Worker for mobile offline PWA with proactive update check
 if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=3.15').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=3.16').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });
