@@ -393,13 +393,15 @@ const App = {
 
   renderDashboardCharts(invoices, products, materials, salesReps, curr) {
     const completed = invoices.filter(inv => inv.status !== 'refunded');
+
     const monthly = [];
     for (let i = 5; i >= 0; i--) {
       const date = new Date();
       date.setDate(1);
       date.setMonth(date.getMonth() - i);
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      monthly.push({ key, label: date.toLocaleDateString('ar-EG', { month: 'short' }), sales: 0, profit: 0 });
+      const label = date.toLocaleDateString('ar-EG', { month: 'short' });
+      monthly.push({ key, label, sales: 0, profit: 0 });
     }
     completed.forEach(inv => {
       const date = new Date(inv.date);
@@ -428,7 +430,7 @@ const App = {
     (salesReps || []).forEach(rep => repsMap.set(String(rep.id), { name: rep.name, sales: 0, commission: 0 }));
     completed.forEach(inv => {
       if (!inv.salesRepId && !inv.salesRepName) return;
-      const key = inv.salesRepId ? String(inv.salesRepId) : inv.salesRepName;
+      let key = inv.salesRepId ? String(inv.salesRepId) : inv.salesRepName;
       let rep = repsMap.get(key);
       if (!rep) {
         rep = { name: inv.salesRepName || 'مندوب', sales: 0, commission: 0 };
@@ -591,7 +593,7 @@ const App = {
 // Register Service Worker for mobile offline PWA with proactive update check
 if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=3.7').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=3.9').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

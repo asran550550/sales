@@ -3,6 +3,8 @@ const VoiceAssistant = {
   speaking: false,
   listening: false,
   wakeLock: null,
+  microphoneStream: null,
+  recognitionPausedForSpeech: false,
   transcripts: [],
 
   init() {
@@ -73,7 +75,7 @@ const VoiceAssistant = {
       this.updateListeningUi();
     };
     recognition.onend = () => {
-      if (this.listening) window.setTimeout(() => this.ensureRecognitionRunning(), 250);
+      if (this.listening && !this.recognitionPausedForSpeech) window.setTimeout(() => this.ensureRecognitionRunning(), 250);
       else this.updateListeningUi();
     };
     recognition.onerror = (event) => {
@@ -103,7 +105,7 @@ const VoiceAssistant = {
   },
 
   ensureRecognitionRunning() {
-    if (!this.listening || !this.recognition) return;
+    if (!this.listening || !this.recognition || this.recognitionPausedForSpeech) return;
     try { this.recognition.start(); } catch (_) {}
   },
 
@@ -112,6 +114,21 @@ const VoiceAssistant = {
       const message = 'ميكو تحتاج إلى متصفح Chrome أو Edge حديث على الهاتف أو الكمبيوتر.';
       this.addMessage('assistant', message);
       this.setStatus(message);
+      return;
+    }
+    try {
+      if (navigator.mediaDevices?.getUserMedia) {
+        if (!this.microphoneStream) {
+          this.microphoneStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+          });
+        }
+      }
+    } catch (error) {
+      const message = 'ميكو لا تستطيع الوصول إلى الميكروفون. افتح إعدادات المتصفح واسمح باستخدام الميكروفون لهذا الموقع، ثم اضغط ميكو مرة أخرى.';
+      this.addMessage('assistant', message);
+      this.setStatus(message);
+      this.speak(message);
       return;
     }
     this.setupRecognition();
@@ -127,8 +144,13 @@ const VoiceAssistant = {
 
   stopListening() {
     this.listening = false;
+    this.recognitionPausedForSpeech = false;
     if (this.recognition) {
       try { this.recognition.stop(); } catch (_) {}
+    }
+    if (this.microphoneStream) {
+      this.microphoneStream.getTracks().forEach(track => track.stop());
+      this.microphoneStream = null;
     }
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     this.releaseWakeLock();
@@ -396,6 +418,10 @@ const VoiceAssistant = {
   speak(text) {
     if (!('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
+    if (this.listening && this.recognition) {
+      this.recognitionPausedForSpeech = true;
+      try { this.recognition.stop(); } catch (_) {}
+    }
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'ar-EG';
     utterance.rate = 0.92;
@@ -409,8 +435,16 @@ const VoiceAssistant = {
       voices.find(voice => /arabic|egypt|hoda|laila|salma/i.test(`${voice.name} ${voice.lang}`));
     if (arabicVoice) utterance.voice = arabicVoice;
     this.speaking = true;
-    utterance.onend = () => { this.speaking = false; };
-    utterance.onerror = () => { this.speaking = false; };
+    utterance.onend = () => {
+      this.speaking = false;
+      this.recognitionPausedForSpeech = false;
+      window.setTimeout(() => this.ensureRecognitionRunning(), 350);
+    };
+    utterance.onerror = () => {
+      this.speaking = false;
+      this.recognitionPausedForSpeech = false;
+      window.setTimeout(() => this.ensureRecognitionRunning(), 350);
+    };
     window.speechSynthesis.speak(utterance);
   }
 };
