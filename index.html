@@ -12,7 +12,7 @@
   
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#c98860">
-  <link rel="stylesheet" href="css/style.css?v=3.6">
+  <link rel="stylesheet" href="css/style.css?v=3.7">
   <style>
 /* ==========================================================================
    RoseCosmetics - Luxury Cosmetic Manufacturing & Sales System
@@ -1586,6 +1586,105 @@ svg {
   .custom-table th, .custom-table td {
     padding: 0.6rem 0.65rem !important;
     font-size: 0.8rem !important;
+  }
+
+  /* Compact full-width settings and invoice layouts */
+  #tab-settings > div:first-child {
+    grid-template-columns: 1fr !important;
+  }
+
+  #tab-settings > div:first-child > .card {
+    grid-column: 1 / -1 !important;
+  }
+
+  #tab-settings .form-row,
+  #tab-settings .form-group,
+  #tab-settings .card {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  #tab-settings input,
+  #tab-settings textarea,
+  #tab-settings select {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  #tab-settings [style*="grid-template-columns"] {
+    grid-template-columns: 1fr !important;
+  }
+
+  #tab-invoices .custom-table {
+    min-width: 0 !important;
+  }
+
+  #tab-invoices .custom-table thead {
+    display: none !important;
+  }
+
+  #tab-invoices .custom-table,
+  #tab-invoices .custom-table tbody,
+  #tab-invoices .custom-table tr,
+  #tab-invoices .custom-table td {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  #tab-invoices .custom-table tr {
+    border: 1px solid var(--border) !important;
+    border-radius: var(--radius-md) !important;
+    margin-bottom: 0.75rem !important;
+    padding: 0.45rem 0.65rem !important;
+    background: #fff !important;
+  }
+
+  #tab-invoices .custom-table td {
+    border: 0 !important;
+    padding: 0.38rem 0.2rem !important;
+  }
+
+  #tab-invoices .custom-table td:nth-child(2),
+  #tab-invoices .custom-table td:nth-child(4),
+  #tab-invoices .custom-table td:nth-child(6),
+  #tab-invoices .custom-table td:nth-child(7),
+  #tab-invoices .custom-table td:nth-child(8) {
+    display: none !important;
+  }
+
+  #tab-invoices .custom-table td:nth-child(3),
+  #tab-invoices .custom-table td:nth-child(5),
+  #tab-invoices .custom-table td:nth-child(9),
+  #tab-invoices .custom-table td:nth-child(10) {
+    display: inline-block !important;
+    width: auto !important;
+    max-width: 100% !important;
+    vertical-align: middle !important;
+  }
+
+  #tab-invoices .custom-table td:nth-child(1) {
+    float: left !important;
+  }
+
+  #tab-invoices .custom-table td:nth-child(9) {
+    margin-inline-start: 0.35rem !important;
+  }
+
+  #tab-invoices .custom-table td:nth-child(10) {
+    width: 100% !important;
+  }
+
+  #tab-invoices .custom-table td:nth-child(10) > div {
+    justify-content: flex-start !important;
+  }
+
+  .dashboard-charts-grid,
+  .dashboard-main-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .table-responsive {
+    -webkit-overflow-scrolling: touch !important;
   }
 }
 
@@ -3614,15 +3713,15 @@ svg {
   </aside>
 
   <!-- Scripts -->
-  <script src="js/db.js?v=3.6"></script>
-  <script src="js/materials.js?v=3.6"></script>
-  <script src="js/products.js?v=3.6"></script>
-  <script src="js/pos.js?v=3.6"></script>
-  <script src="js/invoices.js?v=3.6"></script>
-  <script src="js/inventory.js?v=3.6"></script>
-  <script src="js/sales-reps.js?v=3.6"></script>
-  <script src="js/settings.js?v=3.6"></script>
-  <script src="js/voice-assistant.js?v=3.6"></script>
-  <script src="js/app.js?v=3.6"></script>
+  <script src="js/db.js?v=3.7"></script>
+  <script src="js/materials.js?v=3.7"></script>
+  <script src="js/products.js?v=3.7"></script>
+  <script src="js/pos.js?v=3.7"></script>
+  <script src="js/invoices.js?v=3.7"></script>
+  <script src="js/inventory.js?v=3.7"></script>
+  <script src="js/sales-reps.js?v=3.7"></script>
+  <script src="js/settings.js?v=3.7"></script>
+  <script src="js/voice-assistant.js?v=3.7"></script>
+  <script src="js/app.js?v=3.7"></script>
 </body>
 </html>
