@@ -45,6 +45,14 @@ const VoiceAssistant = {
     document.getElementById('btn-voice-assistant-start')?.addEventListener('click', () => this.startListening());
     document.getElementById('btn-voice-assistant-stop')?.addEventListener('click', () => this.stopListening());
     document.getElementById('btn-voice-assistant-speak')?.addEventListener('click', () => this.repeatLastResponse());
+    document.getElementById('form-voice-assistant-text')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const input = document.getElementById('input-voice-assistant-text');
+      const text = input?.value.trim();
+      if (!text) return;
+      input.value = '';
+      this.handleTranscript(text);
+    });
     button?.addEventListener('click', () => {
       panel?.classList.add('open');
       if (!this.listening) this.startListening();
@@ -66,12 +74,13 @@ const VoiceAssistant = {
     if (!Recognition) return;
     const recognition = new Recognition();
     recognition.lang = 'ar-EG';
-    recognition.continuous = true;
+    recognition.continuous = false;
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
 
     recognition.onstart = () => {
       this.listening = true;
+      this.setStatus('ميكو تستمع الآن. تكلم بصوت واضح.');
       this.updateListeningUi();
     };
     recognition.onend = () => {
@@ -83,11 +92,23 @@ const VoiceAssistant = {
         this.stopListening();
         this.addMessage('assistant', 'لم يتم السماح باستخدام الميكروفون. فعّل إذن الميكروفون للمتصفح وحاول مرة أخرى.');
         this.speak('لم يتم السماح باستخدام الميكروفون');
+      } else if (event.error === 'service-not-allowed') {
+        this.stopListening();
+        const message = 'خدمة التعرف الصوتي مقيدة في هذا المتصفح أو الجهاز.';
+        this.addMessage('assistant', message);
+        this.speak(message);
+      } else if (event.error === 'audio-capture') {
+        this.stopListening();
+        const message = 'لا يوجد ميكروفون متاح أو يستخدمه تطبيق آخر.';
+        this.addMessage('assistant', message);
+        this.speak(message);
       } else if (event.error === 'network') {
         this.stopListening();
         const message = 'تعذر اتصال ميكو بخدمة التعرف الصوتي. تأكد من اتصال الإنترنت ثم اضغط زر ميكو مرة أخرى.';
         this.addMessage('assistant', message);
         this.speak(message);
+      } else if (event.error === 'no-speech') {
+        this.setStatus('لم أسمع صوتاً. اقترب من الميكروفون واضغط ميكو مرة أخرى.');
       } else if (event.error !== 'no-speech') {
         this.setStatus('تعذر سماع الصوت حالياً. سأحاول الاستماع مرة أخرى.');
       }
@@ -116,30 +137,25 @@ const VoiceAssistant = {
       this.setStatus(message);
       return;
     }
-    try {
-      if (navigator.mediaDevices?.getUserMedia) {
-        if (!this.microphoneStream) {
-          this.microphoneStream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-          });
-        }
-      }
-    } catch (error) {
-      const message = 'ميكو لا تستطيع الوصول إلى الميكروفون. افتح إعدادات المتصفح واسمح باستخدام الميكروفون لهذا الموقع، ثم اضغط ميكو مرة أخرى.';
-      this.addMessage('assistant', message);
-      this.setStatus(message);
-      this.speak(message);
-      return;
-    }
     this.setupRecognition();
     if (!this.recognition) return;
     this.listening = true;
     this.updateListeningUi();
     this.setStatus('جاري الاستماع...');
-    this.addMessage('assistant', 'أنا ميكو، المساعد الصوتي الذكي. اسأليني عن التركيبات، المخزون، المبيعات أو الأرباح.');
-    this.speak('أنا ميكو، المساعدة الصوتية الذكية. ماذا تحبين أن تعرفي؟');
     this.ensureRecognitionRunning();
     this.requestWakeLock();
+
+    if (navigator.mediaDevices?.getUserMedia && !this.microphoneStream) {
+      navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      }).then(stream => {
+        this.microphoneStream = stream;
+      }).catch(() => {
+        const message = 'لم يتم منح إذن الميكروفون. افتح إعدادات الموقع ثم اسمح بالميكروفون واضغط ميكو مرة أخرى.';
+        this.setStatus(message);
+        this.addMessage('assistant', message);
+      });
+    }
   },
 
   stopListening() {

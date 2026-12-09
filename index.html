@@ -12,7 +12,7 @@
   
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#c98860">
-  <link rel="stylesheet" href="css/style.css?v=3.9">
+  <link rel="stylesheet" href="css/style.css?v=3.10">
   <style>
 /* ==========================================================================
    RoseCosmetics - Luxury Cosmetic Manufacturing & Sales System
@@ -3725,6 +3725,10 @@ svg {
     </div>
     <div id="voice-assistant-status" class="voice-assistant-status">اضغط «بدء الاستماع» وقل أمرك بصوت واضح.</div>
     <div id="voice-assistant-log" class="voice-assistant-log"></div>
+    <form id="form-voice-assistant-text" style="display:flex;gap:.5rem;padding:.65rem 1rem;border-top:1px solid var(--border-light);">
+      <input id="input-voice-assistant-text" type="text" class="form-control" placeholder="اكتب سؤالك كبديل للميكروفون" autocomplete="off">
+      <button type="submit" class="btn btn-primary">إرسال</button>
+    </form>
     <div class="voice-assistant-actions">
       <button id="btn-voice-assistant-start" type="button" class="btn btn-primary">بدء الاستماع</button>
       <button id="btn-voice-assistant-stop" type="button" class="btn btn-secondary">إيقاف</button>
@@ -3733,15 +3737,15 @@ svg {
   </aside>
 
   <!-- Scripts -->
-  <script src="js/db.js?v=3.9"></script>
-  <script src="js/materials.js?v=3.9"></script>
-  <script src="js/products.js?v=3.9"></script>
-  <script src="js/pos.js?v=3.9"></script>
-  <script src="js/invoices.js?v=3.9"></script>
-  <script src="js/inventory.js?v=3.9"></script>
-  <script src="js/sales-reps.js?v=3.9"></script>
-  <script src="js/settings.js?v=3.9"></script>
-  <script src="js/voice-assistant.js?v=3.9"></script>
-  <script src="js/app.js?v=3.9"></script>
+  <script src="js/db.js?v=3.10"></script>
+  <script src="js/materials.js?v=3.10"></script>
+  <script src="js/products.js?v=3.10"></script>
+  <script src="js/pos.js?v=3.10"></script>
+  <script src="js/invoices.js?v=3.10"></script>
+  <script src="js/inventory.js?v=3.10"></script>
+  <script src="js/sales-reps.js?v=3.10"></script>
+  <script src="js/settings.js?v=3.10"></script>
+  <script src="js/voice-assistant.js?v=3.10"></script>
+  <script src="js/app.js?v=3.10"></script>
 </body>
 </html>
