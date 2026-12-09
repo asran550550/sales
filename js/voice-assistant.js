@@ -100,7 +100,7 @@ const VoiceAssistant = {
 
   async startListening() {
     if (!this.isSupported()) {
-      const message = 'المساعد الصوتي يحتاج متصفح Chrome أو Edge حديثاً على الهاتف أو الكمبيوتر.';
+      const message = 'ميكو تحتاج إلى متصفح Chrome أو Edge حديث على الهاتف أو الكمبيوتر.';
       this.addMessage('assistant', message);
       this.setStatus(message);
       return;
@@ -110,8 +110,8 @@ const VoiceAssistant = {
     this.listening = true;
     this.updateListeningUi();
     this.setStatus('جاري الاستماع...');
-    this.addMessage('assistant', 'المساعد الصوتي جاهز. قل مثلًا: «اقرأ تركيبة سيروم الذهب»، «كم رصيد زيت الأرجان»، أو «مبيعات اليوم».');
-    this.speak('المساعد الصوتي جاهز');
+    this.addMessage('assistant', 'أنا ميكو، المساعد الصوتي الذكي. اسأليني عن التركيبات، المخزون، المبيعات أو الأرباح.');
+    this.speak('أنا ميكو، المساعدة الصوتية الذكية. ماذا تحبين أن تعرفي؟');
     this.ensureRecognitionRunning();
     this.requestWakeLock();
   },
@@ -177,9 +177,25 @@ const VoiceAssistant = {
 
   stripWakeWords(text) {
     return this.normalize(text)
-      .replace(/^يا\s*(مساعد|مساعده|موسا)?\s*/, '')
-      .replace(/^(مساعد|مساعده)\s*/, '')
+      .replace(/^يا\s*(ميكو|مساعد|مساعده|موسا)?\s*/, '')
+      .replace(/^(ميكو|مساعد|مساعده)\s*/, '')
       .trim();
+  },
+
+  levenshtein(first, second) {
+    if (!first) return second ? second.length : 0;
+    if (!second) return first.length;
+    const previous = Array.from({ length: second.length + 1 }, (_, index) => index);
+    for (let i = 1; i <= first.length; i++) {
+      let diagonal = previous[0];
+      previous[0] = i;
+      for (let j = 1; j <= second.length; j++) {
+        const old = previous[j];
+        previous[j] = Math.min(previous[j] + 1, previous[j - 1] + 1, diagonal + (first[i - 1] === second[j - 1] ? 0 : 1));
+        diagonal = old;
+      }
+    }
+    return previous[second.length];
   },
 
   findBestByName(items, text, nameField = 'name') {
@@ -194,6 +210,12 @@ const VoiceAssistant = {
       else {
         const words = name.split(' ').filter(word => word.length >= 2);
         score = words.filter(word => normalizedText.includes(word)).length;
+        for (const spoken of normalizedText.split(' ').filter(word => word.length >= 4)) {
+          if (this.levenshtein(spoken, name) <= 2) score += 2;
+          for (const word of words) {
+            if (this.levenshtein(spoken, word) <= 1) score += 2;
+          }
+        }
       }
       if (score > bestScore) {
         best = item;
@@ -209,6 +231,14 @@ const VoiceAssistant = {
     this.addMessage('user', text);
     const command = this.stripWakeWords(text);
     this.setStatus(`تمت المقارنة: ${text}`);
+
+    if (/عدل|تعديل|غير|حذف|امسح|اضف|أضف|اصنع|تصنيع|شحن|تزويد|نفذ بيع|اعمل فاتوره|اعمل فاتورة|افتح/.test(command)) {
+      const response = 'أنا مساعد للقراءة والاستعلام فقط. لا أستطيع تعديل البرنامج أو تنفيذ إضافة أو حذف أو تصنيع أو بيع.';
+      this.lastResponse = response;
+      this.addMessage('assistant', response);
+      this.speak(response);
+      return;
+    }
 
     if (/توقف|ايقاف|وقف الاستماع|اقفل المساعد/.test(command)) {
       const response = 'تم إيقاف الاستماع.';
@@ -230,26 +260,6 @@ const VoiceAssistant = {
     ]);
 
     let response = '';
-
-    const navigation = [
-      ['الرئيسيه|القائمه الرئيسية|الداشبورد|لوحة التحكم', 'dashboard'],
-      ['الكاشير|نقطة البيع|فاتورة', 'pos'],
-      ['الخامات|المواد الخام', 'materials'],
-      ['المنتجات|التصنيع|التركيبات', 'products'],
-      ['الفواتير|المبيعات', 'invoices'],
-      ['المخزون|الجرد', 'inventory'],
-      ['مندوبين|المندوبين|العمولات', 'sales-reps'],
-      ['الاعدادات|الإعدادات', 'settings']
-    ];
-    if (/افتح|روح|انتقل|شغل/.test(command)) {
-      for (const [pattern, tab] of navigation) {
-        if (new RegExp(pattern).test(command)) {
-          App.switchTab(tab);
-          response = `تم فتح صفحة ${tab === 'dashboard' ? 'لوحة التحكم' : tab === 'pos' ? 'الكاشير' : tab === 'materials' ? 'المواد الخام' : tab === 'products' ? 'المنتجات والتصنيع' : tab === 'invoices' ? 'الفواتير' : tab === 'inventory' ? 'المخزون' : tab === 'sales-reps' ? 'مندوبو المبيعات' : 'الإعدادات'}.`;
-          break;
-        }
-      }
-    }
 
     if (!response && /(تركيبه|تركيب|مكونات|محتويات|املي|إملي|مليني|اقرا|اقرأ)/.test(command)) {
       const product = this.findBestByName(products, command);
@@ -334,10 +344,10 @@ const VoiceAssistant = {
     }
 
     if (!response && /(مساعدة|تقدر تعمل ايه|ممكن تعمل ايه|اوامر|أوامر)/.test(command)) {
-      response = 'يمكنني قراءة تركيبة منتج، وذكر رصيد خامة أو منتج، وعرض النواقص، وفتح الصفحات، وقراءة مبيعات وأرباح اليوم أو الشهر أو الإجمالي.';
+      response = 'أنا ميكو. أستطيع قراءة تركيبة منتج، وذكر رصيد خامة أو منتج، وعرض النواقص، وقراءة المبيعات والأرباح والعمولات. لا أستطيع تعديل أو تنفيذ أي عملية في البرنامج.';
     }
 
-    if (!response) response = 'لم أفهم الأمر. قل: اقرأ تركيبة، كم رصيد، النواقص، مبيعات اليوم، أرباح الشهر، أو افتح صفحة المنتجات.';
+    if (!response) response = 'لم أفهم الأمر. يمكنك سؤالي عن تركيبة، رصيد، نواقص، مبيعات اليوم، أرباح الشهر، أو عمولة مندوب.';
 
     this.lastResponse = response;
     this.addMessage('assistant', response);
@@ -380,10 +390,14 @@ const VoiceAssistant = {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'ar-EG';
     utterance.rate = 0.92;
-    utterance.pitch = 1;
+    utterance.pitch = 1.12;
     const voices = window.speechSynthesis.getVoices();
-    const arabicVoice = voices.find(voice => /^ar\b/i.test(voice.lang)) ||
-      voices.find(voice => /arabic|egypt/i.test(`${voice.name} ${voice.lang}`));
+    const femaleVoiceNames = /(female|woman|zira|hoda|laila|layla|salma|mona|aya|mira|nadia|na(?:d|t)aly|samira)/i;
+    const femaleVoice = voices.find(voice => /^(ar|en)/i.test(voice.lang) && femaleVoiceNames.test(`${voice.name} ${voice.lang}`));
+    const arabicVoice = femaleVoice ||
+      voices.find(voice => /^ar-sa|^ar-eg/i.test(voice.lang)) ||
+      voices.find(voice => /^ar\b/i.test(voice.lang)) ||
+      voices.find(voice => /arabic|egypt|hoda|laila|salma/i.test(`${voice.name} ${voice.lang}`));
     if (arabicVoice) utterance.voice = arabicVoice;
     this.speaking = true;
     utterance.onend = () => { this.speaking = false; };
