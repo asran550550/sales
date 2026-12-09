@@ -390,8 +390,13 @@ module.exports = async (req, res) => {
       }
 
       const message = String(req.body?.message || '').trim();
-      if (!message) {
+      const audioBase64 = String(req.body?.audioBase64 || '');
+      const audioMimeType = String(req.body?.audioMimeType || 'audio/webm');
+      if (!message && !audioBase64) {
         return res.status(400).json({ error: 'الرسالة مطلوبة' });
+      }
+      if (audioBase64.length > 8 * 1024 * 1024) {
+        return res.status(413).json({ error: 'تسجيل الصوت كبير جداً' });
       }
 
       let snapshot = req.body?.snapshot || null;
@@ -440,7 +445,17 @@ ${JSON.stringify(snapshot || {}).slice(0, 45000)}`;
           role: item.role === 'assistant' ? 'model' : 'user',
           parts: [{ text: item.text }]
         }));
-      contents.push({ role: 'user', parts: [{ text: message }] });
+      if (audioBase64) {
+        contents.push({
+          role: 'user',
+          parts: [
+            { inlineData: { mimeType: audioMimeType, data: audioBase64 } },
+            { text: 'استمع جيداً للعبارة العربية في تسجيل الصوت، وافهم السؤال، ثم أجب باللهجة المصرية الطبيعية اعتماداً على بيانات snapshot. لا تنشئ حقائق غير موجودة.' }
+          ]
+        });
+      } else {
+        contents.push({ role: 'user', parts: [{ text: message }] });
+      }
 
       const payload = {
         systemInstruction: { parts: [{ text: systemPrompt }] },

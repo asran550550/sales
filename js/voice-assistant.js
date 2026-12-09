@@ -15,6 +15,10 @@ const VoiceAssistant = {
   processedAt: 0,
   processingTranscript: false,
   interimTimer: null,
+  mediaRecorder: null,
+  mediaChunks: [],
+  mediaSegmentTimer: null,
+  isSendingAudio: false,
   transcripts: [],
 
   init() {
@@ -204,6 +208,7 @@ const VoiceAssistant = {
       }).then(stream => {
         this.microphoneStream = stream;
         this.startMicrophoneMonitor(stream);
+        this.startMediaRecorder(stream);
       }).catch(() => {
         const message = 'لم يتم منح إذن الميكروفون. افتح إعدادات الموقع ثم اسمح بالميكروفون واضغط ميكو مرة أخرى.';
         this.setStatus(message);
@@ -247,6 +252,134 @@ const VoiceAssistant = {
     } catch (_) {}
   },
 
+  startMediaRecorder(stream) {
+    if (!window.MediaRecorder) {
+      this.setStatus('التسجيل المباشر غير مدعوم؛ استخدم ميزة التعرف النصي في المتصفح.');
+      return;
+    }
+    const preferredTypes = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'];
+    const mimeType = preferredTypes.find(type => MediaRecorder.isTypeSupported(type)) || '';
+    try {
+      this.mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      this.mediaChunks = [];
+      this.mediaRecorder.ondataavailable = event => {
+        if (event.data && event.data.size > 0) this.mediaChunks.push(event.data);
+      };
+      this.mediaRecorder.onstop = () => {
+        const chunks = this.mediaChunks.splice(0);
+        if (chunks.length && this.listening) this.sendRecordedAudio(chunks);
+        if (this.listening && !this.mediaRecorder?.recordingRestartBlocked) this.restartMediaRecorder();
+      };
+      this.mediaRecorder.start(500);
+      this.mediaSegmentTimer = window.setInterval(() => {
+        if (!this.listening) return;
+        if (this.mediaRecorder && this.mediaRecorder.state === 'recording') this.mediaRecorder.stop();
+      }, 10000);
+      this.setStatus('ميكو تسجل الصوت وترسله للفهم الآن.');
+    } catch (_) {
+      this.mediaRecorder = null;
+      this.setStatus('تعذر تسجيل الصوت المباشر. يمكنك استخدام حقل الكتابة.');
+    }
+  },
+
+  restartMediaRecorder() {
+    if (!this.microphoneStream || !this.listening) return;
+    const mimeType = this.mediaRecorder?.mimeType || '';
+    try {
+      this.mediaRecorder = new MediaRecorder(this.microphoneStream, mimeType ? { mimeType } : undefined);
+      this.mediaChunks = [];
+      this.mediaRecorder.ondataavailable = event => {
+        if (event.data && event.data.size > 0) this.mediaChunks.push(event.data);
+      };
+      this.mediaRecorder.onstop = () => {
+        const chunks = this.mediaChunks.splice(0);
+        if (chunks.length && this.listening) this.sendRecordedAudio(chunks);
+        if (this.listening) this.restartMediaRecorder();
+      };
+      this.mediaRecorder.start(500);
+    } catch (_) {
+      this.mediaRecorder = null;
+    }
+  },
+
+  async sendRecordedAudio(chunks) {
+    if (!chunks.length || this.isSendingAudio) return;
+    this.isSendingAudio = true;
+    this.setStatus('جاري فهم الصوت وإرسال الرد...');
+    try {
+      const mimeType = this.mediaRecorder?.mimeType || chunks[0].type || 'audio/webm';
+      const blob = new Blob(chunks, { type: mimeType });
+      if (blob.size < 300) {
+        this.setStatus('لم تُسجَّل عبارة مسموعة. تكلم بصوت واضح لمدة ثانيتين على الأقل.');
+        return;
+      }
+      const base64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.onerror = () => reject(new Error('تعذر قراءة تسجيل الصوت'));
+        reader.readAsDataURL(blob);
+      });
+      if (!base64) throw new Error('تسجيل الصوت فارغ');
+
+      const [materials, products, production, invoices, settings, salesReps] = await Promise.all([
+        db.getAll('materials'),
+        db.getAll('products'),
+        db.getAll('production'),
+        db.getAll('invoices'),
+        db.getAll('settings'),
+        db.getAll('salesReps')
+      ]);
+      const settingsObject = {};
+      (settings || []).forEach(setting => { settingsObject[setting.key] = setting.value; });
+      const snapshot = {
+        app: 'Rose Cosmetics',
+        currency: settingsObject.appConfig?.currency || 'ج.م',
+        storeName: settingsObject.appConfig?.storeName || '',
+        materials,
+        products,
+        production,
+        invoices,
+        salesReps,
+        settings: settingsObject
+      };
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 30000);
+      const response = await fetch('/api/assistant/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          message: 'استمع للعبارة الصوتية باللهجة المصرية وأجب بها ووفقاً لبيانات البرنامج.',
+          audioBase64: base64,
+          audioMimeType: mimeType,
+          snapshot,
+          history: this.conversationHistory
+        })
+      });
+      window.clearTimeout(timeoutId);
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.reply) throw new Error(result.error || 'تعذر الرد على التسجيل الصوتي');
+      const reply = result.reply.trim();
+      this.conversationHistory.push({ role: 'assistant', text: reply });
+      this.conversationHistory = this.conversationHistory.slice(-12);
+      this.lastResponse = reply;
+      this.addMessage('assistant', reply);
+      this.speak(reply);
+      this.setStatus('تم الرد على التسجيل الصوتي.');
+    } catch (error) {
+      const message = error.name === 'AbortError'
+        ? 'استغرق فهم الصوت وقتاً أطول من المعتاد. أعد الجملة أو استخدم الكتابة.'
+        : 'تعذر فهم التسجيل الصوتي حالياً. أعد الجملة بهدوء أو استخدم الكتابة.';
+      this.lastResponse = message;
+      this.addMessage('assistant', message);
+      this.speak(message);
+      this.setStatus(message);
+    } finally {
+      this.isSendingAudio = false;
+      if (this.listening) window.setTimeout(() => this.ensureRecognitionRunning(), 500);
+    }
+  },
+
   stopListening() {
     this.listening = false;
     this.recognitionPausedForSpeech = false;
@@ -257,6 +390,15 @@ const VoiceAssistant = {
       this.microphoneStream.getTracks().forEach(track => track.stop());
       this.microphoneStream = null;
     }
+    if (this.mediaSegmentTimer) {
+      window.clearTimeout(this.mediaSegmentTimer);
+      this.mediaSegmentTimer = null;
+    }
+    if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+      try { this.mediaRecorder.stop(); } catch (_) {}
+    }
+    this.mediaRecorder = null;
+    this.mediaChunks = [];
     this.analyser = null;
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     this.releaseWakeLock();
