@@ -458,31 +458,79 @@ module.exports = async (req, res) => {
       }
 
       const history = Array.isArray(req.body?.history) ? req.body.history.slice(-12) : [];
-      const productMatchHints = Array.isArray(snapshot?.products)
-        ? snapshot.products.map(product =>
-            `${product.name || ''} | الاسم العربي المنطوق: ${String(product.name || '').replace(/- 10 جم/g, '- 10 جرام').replace(/- 50 جم/g, '- 50 جرام').replace(/- 100 جم/g, '- 100 جرام').replace(/- 200 جم/g, '- 200 جرام').replace(/- 400 جم/g, '- 400 جرام')} | كود ${product.code || '-'} | وزن ${product.netWeight || 0} جرام`
-          ).join('\n')
-        : '';
+      const allProducts = Array.isArray(snapshot?.products) ? snapshot.products : [];
+      const getBaseProductName = (name) => String(name || '')
+        .replace(/[-–—]?\s*\d+(?:[.,]\d+)?\s*(?:جم|جرام|مل|مللي|كجم|كيلو)\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const productMatchHints = allProducts.map(product => {
+        const spokenName = String(product.name || '').replace(/(\d+)\s*جم\b/g, '$1 جرام');
+        let ingredients = Array.isArray(product.ingredients) ? product.ingredients : [];
+        let formulaSourceNote = '';
+
+        if (ingredients.length === 0) {
+          const baseName = getBaseProductName(product.name);
+          const sibling = allProducts.find(other =>
+            other.id !== product.id &&
+            Array.isArray(other.ingredients) &&
+            other.ingredients.length > 0 &&
+            baseName &&
+            getBaseProductName(other.name) === baseName
+          );
+          if (sibling) {
+            const targetWeight = Number(product.netWeight) || 0;
+            const baseWeight = Number(sibling.netWeight) || 0;
+            const scale = (targetWeight > 0 && baseWeight > 0) ? (targetWeight / baseWeight) : 1;
+            ingredients = sibling.ingredients.map(ing => ({
+              materialName: ing.materialName,
+              grams: Number(((Number(ing.grams) || 0) * scale).toFixed(2))
+            }));
+            formulaSourceNote = ` (محسوبة بالتناسب من ${sibling.name})`;
+          }
+        }
+
+        const ingredientsText = ingredients.length > 0
+          ? ingredients.map(ing => `${ing.materialName || 'مادة خام'}: ${Number(ing.grams) || 0} جرام`).join('، ')
+          : 'لا توجد مكونات مسجلة';
+
+        return `${product.name || ''} | الاسم العربي المنطوق: ${spokenName} | كود ${product.code || '-'} | وزن ${product.netWeight || 0} جرام | الرصيد: ${Number(product.stockUnits) || 0} عبوة | التركيبة${formulaSourceNote}: ${ingredientsText}`;
+      }).join('\n');
+
+      const orderedSnapshot = snapshot ? {
+        app: snapshot.app,
+        currency: snapshot.currency,
+        storeName: snapshot.storeName,
+        products: snapshot.products,
+        materials: snapshot.materials,
+        production: snapshot.production,
+        invoices: snapshot.invoices,
+        salesReps: snapshot.salesReps,
+        settings: snapshot.settings
+      } : {};
+
       const systemPrompt = `أنت ميكو، مساعد ذكي باللهجة المصرية العامية لطالب/صاحب مصنع ومستحضرات تجميل.
 تحدثي وكأنك صديقة عملية وذكية، بأمانة ووضوح وحب، من غير مبالغة أو تمثيل شخصيات خيالية.
-استخدمي بيانات snapshot فقط للإجابة عن معلومات البرنامج ولا تخميني قيمة غير موجودة.
-قبل قول إن منتج غير موجود، ابحثي داخل snapshot.products بالأسماء والأكواد والأوزان وتطبيع المسافات والفرق بين «جم» و«جرام».
+استخدمي بيانات snapshot للإجابة عن معلومات البرنامج (الأرصدة، المبيعات، الأرباح، العمولات) ولا تخميني أرقام مبيعات أو أرصدة غير موجودة.
+قبل قول إن منتج غير موجود، ابحثي داخل قائمة المنتجات وsnapshot.products بالأسماء والأكواد والأوزان وتطبيع المسافات والفرق بين «جم» و«جرام».
 مثلاً «مرطب شفايف 10 جرام» يطابق المنتج الذي اسمه «مرطب شفايف - 10 جرام» أو «مرطب شفايف - 10 جم»، ولا تعتبره غائباً.
 أي سؤال عن «مزيل العرق» أو «مزيل العرق 50 جرام» يجب تطابقه مع «مزيل العرق - 50 جرام» والكود PRD-011-50G إذا كان موجوداً في snapshot.products.
 إذا تطابق الاسم والكود والوزن، لا تقولي إن المنتج غير موجود مهما اختلفت صيغة اللفظ أو اختفت علامة الشرطة.
-إذا سئلت عن تركيبة، اذكري اسم المادة والوزن بالجرام فقط مع المقارنة بالجرام المطلوب إن ذُكر.
+قاعدة مهمة جداً للتركيبات:
+- عند السؤال عن تركيبة أي منتج، هاتِ التركيبة فوراً بغض النظر عن كون المنتج متاحاً في المخزن أم لا (حتى لو رصيده صفر أو نافد، وحتى لو خاماته غير متوفرة في المخزن). لا تقولي أبداً إن المنتج مش موجود أو غير متاح لمجرد أن رصيده صفر.
+- إذا كان المنتج موجوداً في القائمة، اذكري اسم كل مادة والوزن بالجرام فقط (مع تعديل الأوزان بالتناسب لو طلب المستخدم وزناً مختلفاً).
+- إذا لم يكن المنتج مسجلاً في بيانات البرنامج أصلاً، وضحي باختصار أنه غير مسجل في البرنامج حالياً ثم قدمي له فوراً تركيبة تجميلية قياسية/استرشادية مناسبة لهذا المنتج بالمكونات والأوزان بالجرام.
 إذا سئلت عن رصيد، اذكري الرقم والوحدة وحدود الطلب إن كانت موجودة.
 إذا سئلت عن مبيعات أو أرباح، احسبيها من الفواتير المكتملة فقط، ولا تحسبى الفواتير المسترجعة.
-لا تعدلي أي بيانات ولا تنفذي أي بيع أو تصنيع أو حذف أو إضافة. لا تنشئي أرقاماً أو حقائق غير موجودة في snapshot.
-إذا كانت المعلومة غير موجودة قولي ذلك ببساطة واسألي عن الاسم أو الفترة بدقة.
+لا تعدلي أي بيانات ولا تنفذي أي بيع أو تصنيع أو حذف أو إضافة. لا تنشئي أرقام مبيعات أو أرصدة غير موجودة في snapshot.
+إذا كانت معلومة رصيد أو مبيعات غير موجودة قولي ذلك ببساطة واسألي عن الاسم أو الفترة بدقة.
 اجيبي مختصراً وبطلاقة مصرية، واذكري اسم ميكو فقط عند تقديم التعريف.
 
-بيانات البرنامج الحالية بصيغة JSON:
-قائمة أسماء المنتجات والأوزان للتطابق الدقيق:
-${productMatchHints.slice(0, 20000)}
+قائمة المنتجات والتركيبات الكاملة للتطابق الدقيق:
+${productMatchHints.slice(0, 60000)}
 
 بيانات البرنامج الكاملة بصيغة JSON:
-${JSON.stringify(snapshot || {}).slice(0, 45000)}`;
+${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
 
       const contents = history
         .filter(item => item && typeof item.role === 'string' && typeof item.text === 'string')
