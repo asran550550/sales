@@ -140,6 +140,12 @@ async function ensureTables() {
       if (!message.includes('duplicate column')) {
         throw err;
       }
+
+      await client.execute("UPDATE products SET name = REPLACE(name, ' - 10 جم', ' - 10 جرام') WHERE code = 'PRD-036-10G'");
+      await client.execute("UPDATE products SET name = REPLACE(name, ' - 50 جم', ' - 50 جرام') WHERE name LIKE '% - 50 جم'");
+      await client.execute("UPDATE products SET name = REPLACE(name, ' - 100 جم', ' - 100 جرام') WHERE name LIKE '% - 100 جم'");
+      await client.execute("UPDATE products SET name = REPLACE(name, ' - 400 جم', ' - 400 جرام') WHERE name LIKE '% - 400 جم'");
+      await client.execute("UPDATE products SET name = REPLACE(name, ' - 200 جم', ' - 200 جرام') WHERE name LIKE '% - 200 جم'");
     }
   }
 
@@ -147,7 +153,7 @@ async function ensureTables() {
   const setRes = await client.execute({ sql: "SELECT * FROM settings WHERE key = 'appConfig'", args: [] });
   if (setRes.rows.length === 0) {
     const initialConfig = {
-      storeName: 'روز لافندر لمستحضرات التجراميل الطبيعية',
+      storeName: 'روز لافندر لمستحضرات التجميل الطبيعية',
       storeSubtitle: 'تصنيع ومبيعات العناية بالبشرة والشعر',
       currency: 'ج.م',
       phone: '01012345678',
@@ -188,7 +194,7 @@ async function seedDemoData() {
     { code: 'RM-009', name: 'مستحلب شمعي Polawax', category: 'مستحلبات ومثبتات', costPerGram: 0.15, costPerKg: 150, stockGrams: 2500, minStockGrams: 500, supplier: 'كيميكال لاب', notes: 'مستحلب آمن غير أيوني' },
     { code: 'RM-010', name: 'مادة حافظة كوزموجارد (Cosgard)', category: 'مواد حافظة', costPerGram: 0.60, costPerKg: 600, stockGrams: 900, minStockGrams: 200, supplier: 'إيكوسيرت جروب', notes: 'معتمدة عضوياً آمنة للبشرة' },
     { code: 'RM-011', name: 'مستخلص الألوفيرا جل نقي', category: 'مائيات ومستخلصات', costPerGram: 0.08, costPerKg: 80, stockGrams: 8000, minStockGrams: 1000, supplier: 'النباتات الطبية', notes: 'مرطب مهدئ فائق' },
-    { code: 'RM-012', name: 'حبيبات السكر البني والمشمش للتقشير', category: 'مقشرات ومساحيق', costPerGram: 0.05, costPerKg: 50, stockGrams: 10000, minStockGrams: 2000, supplier: 'موردي التجراميل', notes: 'حبيبات ناعمة لا تخدش البشرة' }
+    { code: 'RM-012', name: 'حبيبات السكر البني والمشمش للتقشير', category: 'مقشرات ومساحيق', costPerGram: 0.05, costPerKg: 50, stockGrams: 10000, minStockGrams: 2000, supplier: 'موردي التجميل', notes: 'حبيبات ناعمة لا تخدش البشرة' }
   ];
 
   for (const m of sampleMaterials) {
@@ -346,6 +352,25 @@ function formatRow(row, jsonFields = []) {
   return obj;
 }
 
+function normalizeGramTerminology(value) {
+  if (typeof value === 'string') {
+    return value
+      .replace(/(^|[^\u0600-\u06FF])جم(?=$|[^\u0600-\u06FF])/g, '$1جرام')
+      .replace(/تجراميل/g, 'تجميل')
+      .replace(/التجراميل/g, 'التجميل')
+      .replace(/تجراميلي/g, 'تجميلي');
+  }
+  if (Array.isArray(value)) return value.map(normalizeGramTerminology);
+  if (value && typeof value === 'object') {
+    const normalized = {};
+    Object.entries(value).forEach(([key, item]) => {
+      normalized[key] = normalizeGramTerminology(item);
+    });
+    return normalized;
+  }
+  return value;
+}
+
 // ============================================================================
 // Vercel Serverless Function Handler
 // ============================================================================
@@ -412,23 +437,30 @@ module.exports = async (req, res) => {
         snapshot = {
           app: 'Rose Cosmetics',
           currency: 'ج.م',
-          materials: materials.rows,
-          products: products.rows.map(row => formatRow(row, ['ingredients'])),
-          production: production.rows.map(row => formatRow(row, ['deductedMaterials'])),
-          invoices: invoices.rows.map(row => formatRow(row, ['items'])),
-          settings: settings.rows.map(row => {
+          materials: normalizeGramTerminology(materials.rows),
+          products: normalizeGramTerminology(products.rows.map(row => formatRow(row, ['ingredients']))),
+          production: normalizeGramTerminology(production.rows.map(row => formatRow(row, ['deductedMaterials']))),
+          invoices: normalizeGramTerminology(invoices.rows.map(row => formatRow(row, ['items']))),
+          settings: normalizeGramTerminology(settings.rows.map(row => {
             let value = null;
             try { value = JSON.parse(row.value); } catch (_) { value = row.value; }
             return { key: row.key, value };
-          }),
-          salesReps: salesReps.rows
+          })),
+          salesReps: normalizeGramTerminology(salesReps.rows)
         };
       }
 
       const history = Array.isArray(req.body?.history) ? req.body.history.slice(-12) : [];
-      const systemPrompt = `أنت ميكو، مساعد ذكي باللهجة المصرية العامية لطالب/صاحب مصنع ومستحضرات تجراميل.
+      const productMatchHints = Array.isArray(snapshot?.products)
+        ? snapshot.products.map(product =>
+            `${product.name || ''} | كود ${product.code || '-'} | وزن ${product.netWeight || 0} جرام`
+          ).join('\n')
+        : '';
+      const systemPrompt = `أنت ميكو، مساعد ذكي باللهجة المصرية العامية لطالب/صاحب مصنع ومستحضرات تجميل.
 تحدثي وكأنك صديقة عملية وذكية، بأمانة ووضوح وحب، من غير مبالغة أو تمثيل شخصيات خيالية.
 استخدمي بيانات snapshot فقط للإجابة عن معلومات البرنامج ولا تخميني قيمة غير موجودة.
+قبل قول إن منتج غير موجود، ابحثي داخل snapshot.products بالأسماء والأكواد والأوزان وتطبيع المسافات والفرق بين «جم» و«جرام».
+مثلاً «مرطب شفايف 10 جرام» يطابق المنتج الذي اسمه «مرطب شفايف - 10 جرام» أو «مرطب شفايف - 10 جم»، ولا تعتبره غائباً.
 إذا سئلت عن تركيبة، اذكري اسم المادة والوزن بالجرام فقط مع المقارنة بالجرام المطلوب إن ذُكر.
 إذا سئلت عن رصيد، اذكري الرقم والوحدة وحدود الطلب إن كانت موجودة.
 إذا سئلت عن مبيعات أو أرباح، احسبيها من الفواتير المكتملة فقط، ولا تحسبى الفواتير المسترجعة.
@@ -437,6 +469,10 @@ module.exports = async (req, res) => {
 اجيبي مختصراً وبطلاقة مصرية، واذكري اسم ميكو فقط عند تقديم التعريف.
 
 بيانات البرنامج الحالية بصيغة JSON:
+قائمة أسماء المنتجات والأوزان للتطابق الدقيق:
+${productMatchHints.slice(0, 20000)}
+
+بيانات البرنامج الكاملة بصيغة JSON:
 ${JSON.stringify(snapshot || {}).slice(0, 45000)}`;
 
       const contents = history

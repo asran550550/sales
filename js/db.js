@@ -132,7 +132,7 @@ class CosmeticsDB {
     const existing = await this.getSetting('appConfig');
     if (!existing) {
       await this.setSetting('appConfig', {
-        storeName: 'روز لافندر لمستحضرات التجراميل الطبيعية',
+        storeName: 'روز لافندر لمستحضرات التجميل الطبيعية',
         storeSubtitle: 'تصنيع ومبيعات العناية بالبشرة والشعر',
         currency: 'ج.م',
         phone: '01012345678',
@@ -1003,7 +1003,7 @@ class CosmeticsDB {
       { code: 'RM-009', name: 'مستحلب شمعي Polawax', category: 'مستحلبات ومثبتات', costPerGram: 0.15, costPerKg: 150, stockGrams: 2500, minStockGrams: 500, supplier: 'كيميكال لاب', notes: 'مستحلب آمن غير أيوني' },
       { code: 'RM-010', name: 'مادة حافظة كوزموجارد (Cosgard)', category: 'مواد حافظة', costPerGram: 0.60, costPerKg: 600, stockGrams: 900, minStockGrams: 200, supplier: 'إيكوسيرت جروب', notes: 'معتمدة عضوياً آمنة للبشرة' },
       { code: 'RM-011', name: 'مستخلص الألوفيرا جل نقي', category: 'مائيات ومستخلصات', costPerGram: 0.08, costPerKg: 80, stockGrams: 8000, minStockGrams: 1000, supplier: 'النباتات الطبية', notes: 'مرطب مهدئ فائق' },
-      { code: 'RM-012', name: 'حبيبات السكر البني والمشمش للتقشير', category: 'مقشرات ومساحيق', costPerGram: 0.05, costPerKg: 50, stockGrams: 10000, minStockGrams: 2000, supplier: 'موردي التجراميل', notes: 'حبيبات ناعمة لا تخدش البشرة' }
+      { code: 'RM-012', name: 'حبيبات السكر البني والمشمش للتقشير', category: 'مقشرات ومساحيق', costPerGram: 0.05, costPerKg: 50, stockGrams: 10000, minStockGrams: 2000, supplier: 'موردي التجميل', notes: 'حبيبات ناعمة لا تخدش البشرة' }
     ];
 
     for (const m of sampleMaterials) {

@@ -219,7 +219,7 @@ const ProductsManager = {
         <tr>
           <td colspan="9" style="text-align:center; padding: 2.5rem 1rem; color: var(--text-muted);">
             <div style="font-size:1.1rem; font-weight:700; color:var(--text-primary); margin-bottom:0.5rem;">لا توجد منتجات مسجلة حالياً</div>
-            <p style="font-size:0.85rem; margin-bottom:1rem;">يمكنك شحن نماذج لمستحضرات التجراميل (سيروم، كريمات، مقشرات بتركيباتها وتكاليفها) بضغطة زر واحدة:</p>
+            <p style="font-size:0.85rem; margin-bottom:1rem;">يمكنك شحن نماذج لمستحضرات التجميل (سيروم، كريمات، مقشرات بتركيباتها وتكاليفها) بضغطة زر واحدة:</p>
             <div style="display:flex; justify-content:center; gap:0.75rem;">
               <button class="btn btn-primary" onclick="SettingsManager.handleResetDemoData()">
                 🌸 شحن منتجات وخامات تجريبية الآن

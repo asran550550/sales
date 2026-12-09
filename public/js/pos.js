@@ -127,7 +127,7 @@ const POS = {
             ${isOutOfStock ? 'نفد الرصيد' : `${stock} عبوة`}
           </span>
           <div>
-            <div class="product-badge-cat">${prod.category || 'مستحضرات تجراميل'}</div>
+            <div class="product-badge-cat">${prod.category || 'مستحضرات تجميل'}</div>
             <h4>${prod.name}</h4>
             <div style="font-size:0.75rem; color:var(--text-muted);">كود: ${prod.code || '-'} | ${prod.netWeight || 0} جرام</div>
           </div>
@@ -382,7 +382,7 @@ const POS = {
     const receiptHtml = `
       <div class="receipt-thermal">
         <div class="rc-header">
-          <div class="rc-title">${config.storeName || 'مستحضرات تجراميل'}</div>
+          <div class="rc-title">${config.storeName || 'مستحضرات تجميل'}</div>
           <div style="font-size:11px;">${config.storeSubtitle || ''}</div>
           <div style="font-size:11px;">هاتف: ${config.phone || '-'}</div>
           <div style="font-size:10px;">${config.address || ''}</div>

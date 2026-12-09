@@ -490,7 +490,7 @@ const VoiceAssistant = {
     let best = null;
     let bestScore = 0;
     for (const item of items || []) {
-      const name = this.normalize(item[nameField] || '');
+      const name = this.normalize(String(item[nameField] || '').replace(/\bجم\b/g, 'جرام'));
       if (!name) continue;
       let score = 0;
       if (normalizedText.includes(name)) score = name.length + 100;
@@ -504,6 +504,12 @@ const VoiceAssistant = {
           }
         }
       }
+      if (/مرطب/.test(normalizedText) && /شفايف|شفاه|lips?|lip/.test(normalizedText) &&
+          /مرطب/.test(name) && /شفايف|شفاه|lips?|lip/.test(name)) {
+        score += 50;
+      }
+      const spokenWeight = normalizedText.match(/(\d+(?:[.,]\d+)?)\s*(جرام|جم)/);
+      if (spokenWeight && Number(spokenWeight[1]) === Number(item.netWeight)) score += 30;
       if (score > bestScore) {
         best = item;
         bestScore = score;

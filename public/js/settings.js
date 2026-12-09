@@ -84,7 +84,7 @@ const SettingsManager = {
 
     const config = (await db.getSetting('appConfig')) || {};
     
-    config.storeName = document.getElementById('setting-store-name').value.trim() || 'روز لمستحضرات التجراميل';
+    config.storeName = document.getElementById('setting-store-name').value.trim() || 'روز لمستحضرات التجميل';
     config.storeSubtitle = document.getElementById('setting-store-sub').value.trim();
     config.currency = document.getElementById('setting-currency').value.trim() || 'ج.م';
     config.phone = document.getElementById('setting-phone').value.trim();
@@ -211,7 +211,7 @@ const SettingsManager = {
 
   async handleResetDemoData(skipConfirm = false) {
     if (!skipConfirm) {
-      if (!confirm('هل ترغب في شحن البيانات التجريبية لمستحضرات التجراميل الآن (زيوت طبيعية، زبدة شيا، سيروم فيتامين سي، كريمات ترطيب، فواتير عينة)؟')) return;
+      if (!confirm('هل ترغب في شحن البيانات التجريبية لمستحضرات التجميل الآن (زيوت طبيعية، زبدة شيا، سيروم فيتامين سي، كريمات ترطيب، فواتير عينة)؟')) return;
     }
 
     try {
