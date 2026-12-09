@@ -43,7 +43,11 @@ const VoiceAssistant = {
     document.getElementById('btn-voice-assistant-start')?.addEventListener('click', () => this.startListening());
     document.getElementById('btn-voice-assistant-stop')?.addEventListener('click', () => this.stopListening());
     document.getElementById('btn-voice-assistant-speak')?.addEventListener('click', () => this.repeatLastResponse());
-    button?.addEventListener('click', () => panel?.classList.toggle('open'));
+    button?.addEventListener('click', () => {
+      panel?.classList.add('open');
+      if (!this.listening) this.startListening();
+      else this.stopListening();
+    });
 
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && this.listening) this.ensureRecognitionRunning();
@@ -77,6 +81,11 @@ const VoiceAssistant = {
         this.stopListening();
         this.addMessage('assistant', 'لم يتم السماح باستخدام الميكروفون. فعّل إذن الميكروفون للمتصفح وحاول مرة أخرى.');
         this.speak('لم يتم السماح باستخدام الميكروفون');
+      } else if (event.error === 'network') {
+        this.stopListening();
+        const message = 'تعذر اتصال ميكو بخدمة التعرف الصوتي. تأكد من اتصال الإنترنت ثم اضغط زر ميكو مرة أخرى.';
+        this.addMessage('assistant', message);
+        this.speak(message);
       } else if (event.error !== 'no-speech') {
         this.setStatus('تعذر سماع الصوت حالياً. سأحاول الاستماع مرة أخرى.');
       }
