@@ -123,6 +123,7 @@ async function ensureTables() {
       phone TEXT,
       active INTEGER DEFAULT 1,
       notes TEXT,
+      commissionPaid REAL DEFAULT 0,
       createdAt TEXT,
       updatedAt TEXT
     );
@@ -131,7 +132,8 @@ async function ensureTables() {
   for (const columnSql of [
     "ALTER TABLE invoices ADD COLUMN salesRepId INTEGER",
     "ALTER TABLE invoices ADD COLUMN salesRepName TEXT",
-    "ALTER TABLE invoices ADD COLUMN commissionAmount REAL"
+    "ALTER TABLE invoices ADD COLUMN commissionAmount REAL",
+    "ALTER TABLE sales_reps ADD COLUMN commissionPaid REAL DEFAULT 0"
   ]) {
     try {
       await client.execute(columnSql);
@@ -701,6 +703,70 @@ ${JSON.stringify(snapshot || {}).slice(0, 45000)}`;
         return res.json(result.rows);
       }
 
+      if (req.method === 'POST' && idOrSub && subAction === 'payment') {
+        const amount = Number(req.body?.amount);
+        if (!Number.isFinite(amount) || amount <= 0) {
+          return res.status(400).json({ error: 'أدخل مبلغاً صحيحاً أكبر من صفر' });
+        }
+
+        const tx = await client.transaction('write');
+        try {
+          const repResult = await tx.execute({
+            sql: "SELECT id, name, commissionPaid FROM sales_reps WHERE id = ?",
+            args: [Number(idOrSub)]
+          });
+          if (!repResult.rows.length) {
+            await tx.rollback();
+            return res.status(404).json({ error: 'المندوب غير موجود' });
+          }
+
+          const rep = repResult.rows[0];
+          const earnedResult = await tx.execute({
+            sql: `SELECT COALESCE(SUM(CASE
+                    WHEN status IS NULL OR status != 'refunded' THEN MAX(0, COALESCE(netProfit, 0) * 0.20)
+                    ELSE 0
+                  END), 0) AS total
+                  FROM invoices
+                  WHERE salesRepId = ? OR (salesRepId IS NULL AND salesRepName = ?)`,
+            args: [Number(idOrSub), rep.name]
+          });
+          const amountToPay = Math.round(amount * 100) / 100;
+          const earned = Math.round(Number(earnedResult.rows[0]?.total || 0) * 100) / 100;
+          const paid = Math.round(Number(rep.commissionPaid || 0) * 100) / 100;
+          const remaining = Math.max(0, Math.round((earned - paid) * 100) / 100);
+          if (amountToPay <= 0) {
+            await tx.rollback();
+            return res.status(400).json({ error: 'أدخل مبلغاً صحيحاً أكبر من صفر' });
+          }
+          if (amountToPay > remaining) {
+            await tx.rollback();
+            return res.status(400).json({ error: `المبلغ أكبر من الرصيد المتاح (${remaining.toFixed(2)})` });
+          }
+
+          const paymentResult = await tx.execute({
+            sql: `UPDATE sales_reps
+                  SET commissionPaid = COALESCE(commissionPaid, 0) + ?
+                  WHERE id = ? AND COALESCE(commissionPaid, 0) = ?
+                    AND COALESCE(commissionPaid, 0) + ? <= ?`,
+            args: [amountToPay, Number(idOrSub), paid, amountToPay, earned]
+          });
+          if (!paymentResult.rowsAffected) {
+            await tx.rollback();
+            return res.status(409).json({ error: 'تغير رصيد المندوب. حدّث الصفحة وحاول مرة أخرى' });
+          }
+
+          await tx.commit();
+          return res.json({
+            success: true,
+            commissionPaid: Math.round((paid + amountToPay) * 100) / 100,
+            remainingBalance: Math.round((remaining - amountToPay) * 100) / 100
+          });
+        } catch (err) {
+          await tx.rollback();
+          throw err;
+        }
+      }
+
       if (req.method === 'POST') {
         const r = req.body;
         const resInsert = await client.execute({
@@ -1127,9 +1193,9 @@ ${JSON.stringify(snapshot || {}).slice(0, 45000)}`;
 
         for (const rep of salesReps) {
           await client.execute({
-            sql: `INSERT OR REPLACE INTO sales_reps (id, code, name, phone, active, notes, createdAt, updatedAt)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            args: [rep.id, rep.code || '', rep.name, rep.phone || '', rep.active !== false ? 1 : 0, rep.notes || '', rep.createdAt || new Date().toISOString(), rep.updatedAt || new Date().toISOString()]
+            sql: `INSERT OR REPLACE INTO sales_reps (id, code, name, phone, active, notes, commissionPaid, createdAt, updatedAt)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            args: [rep.id, rep.code || '', rep.name, rep.phone || '', rep.active !== false ? 1 : 0, rep.notes || '', Number(rep.commissionPaid) || 0, rep.createdAt || new Date().toISOString(), rep.updatedAt || new Date().toISOString()]
           });
         }
 

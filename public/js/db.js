@@ -260,6 +260,81 @@ class CosmeticsDB {
     });
   }
 
+  async paySalesRep(id, amount) {
+    await this._ensureDb();
+    const normalizedAmount = Math.round(Number(amount) * 100) / 100;
+    if (!Number.isFinite(normalizedAmount) || normalizedAmount <= 0) {
+      throw new Error('أدخل مبلغاً صحيحاً أكبر من صفر');
+    }
+
+    if (this.useApi) {
+      const res = await fetch(`/api/sales-reps/${id}/payment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: normalizedAmount })
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || 'تعذر تسجيل صرف المبلغ');
+      return result;
+    }
+
+    return new Promise((resolve, reject) => {
+      try {
+        const tx = this.db.transaction(['salesReps', 'invoices'], 'readwrite');
+        const repRequest = tx.objectStore('salesReps').get(Number(id));
+        const invoicesRequest = tx.objectStore('invoices').getAll();
+        let rep;
+        let invoices;
+        let result;
+        let loaded = 0;
+
+        const processPayment = () => {
+          loaded += 1;
+          if (loaded !== 2) return;
+          try {
+            if (!rep) throw new Error('المندوب غير موجود');
+            const earned = invoices.reduce((sum, invoice) => {
+              const assigned = Number(invoice.salesRepId) === Number(rep.id) ||
+                (!invoice.salesRepId && invoice.salesRepName === rep.name);
+              if (!assigned || invoice.status === 'refunded') return sum;
+              return sum + Math.max(0, (Number(invoice.netProfit) || 0) * 0.20);
+            }, 0);
+            const paid = Number(rep.commissionPaid) || 0;
+            const remaining = Math.max(0, Math.round((earned - paid) * 100) / 100);
+            if (normalizedAmount > remaining) {
+              throw new Error(`المبلغ أكبر من الرصيد المتاح (${remaining.toFixed(2)})`);
+            }
+
+            rep.commissionPaid = Math.round((paid + normalizedAmount) * 100) / 100;
+            tx.objectStore('salesReps').put(rep);
+            result = {
+              success: true,
+              commissionPaid: rep.commissionPaid,
+              remainingBalance: Math.round((remaining - normalizedAmount) * 100) / 100
+            };
+          } catch (err) {
+            tx.abort();
+            reject(err);
+          }
+        };
+
+        repRequest.onsuccess = () => {
+          rep = repRequest.result;
+          processPayment();
+        };
+        invoicesRequest.onsuccess = () => {
+          invoices = invoicesRequest.result || [];
+          processPayment();
+        };
+        tx.oncomplete = () => resolve(result);
+        tx.onerror = () => reject(tx.error || new Error('تعذر تسجيل صرف المبلغ'));
+        tx.onabort = () => reject(tx.error || new Error('تعذر تسجيل صرف المبلغ'));
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
   async delete(storeName, id) {
     await this._ensureDb();
     if (this.useApi) {

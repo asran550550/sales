@@ -2304,6 +2304,8 @@ svg {
                     <th>إجمالي المبيعات</th>
                     <th>صافي الربح</th>
                     <th>عمولته 20%</th>
+                    <th>إجمالي المدفوع</th>
+                    <th>الرصيد المتبقي</th>
                     <th>الحالة</th>
                     <th>إجراءات</th>
                   </tr>
@@ -3471,6 +3473,29 @@ svg {
     </div>
   </div>
 
+  <div id="modal-sales-rep-payment" class="modal-backdrop">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>صرف مبلغ للمندوب</h3>
+        <button class="modal-close">&times;</button>
+      </div>
+      <form id="form-sales-rep-payment">
+        <div class="modal-body">
+          <p>المندوب: <strong id="sales-rep-payment-name"></strong></p>
+          <p>الرصيد المتاح: <strong id="sales-rep-payment-balance"></strong></p>
+          <div class="form-group">
+            <label class="form-label" for="sales-rep-payment-amount">مبلغ الصرف</label>
+            <input id="sales-rep-payment-amount" class="form-control" type="number" min="0.01" step="0.01" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-modal-close>إلغاء</button>
+          <button type="submit" class="btn btn-primary">تأكيد الصرف</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal 8: Mobile Connection Guide (طريقة تشغيل الموبايل) -->
   <div id="modal-mobile-guide" class="modal-backdrop">
     <div class="modal-dialog modal-lg">
@@ -3737,13 +3762,13 @@ svg {
   </aside>
 
   <!-- Scripts -->
-  <script src="js/db.js?v=3.22"></script>
+  <script src="js/db.js?v=3.23"></script>
   <script src="js/materials.js?v=3.22"></script>
   <script src="js/products.js?v=3.22"></script>
   <script src="js/pos.js?v=3.22"></script>
   <script src="js/invoices.js?v=3.22"></script>
   <script src="js/inventory.js?v=3.22"></script>
-  <script src="js/sales-reps.js?v=3.22"></script>
+  <script src="js/sales-reps.js?v=3.23"></script>
   <script src="js/settings.js?v=3.22"></script>
   <script src="js/voice-assistant.js?v=3.22"></script>
   <script src="js/app.js?v=3.22"></script>
