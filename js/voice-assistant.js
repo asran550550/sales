@@ -3,23 +3,15 @@ const VoiceAssistant = {
   speaking: false,
   listening: false,
   wakeLock: null,
-  microphoneStream: null,
   recognitionPausedForSpeech: false,
   recognitionRetryCount: 0,
   lastRecognitionError: '',
-  audioContext: null,
-  analyser: null,
   conversationHistory: [],
   pendingInterim: '',
   lastProcessedText: '',
   processedAt: 0,
   processingTranscript: false,
   interimTimer: null,
-  mediaRecorder: null,
-  mediaChunks: [],
-  mediaSegmentTimer: null,
-  isSendingAudio: false,
-  suppressMicUntil: 0,
   transcripts: [],
 
   init() {
@@ -101,10 +93,10 @@ const VoiceAssistant = {
     };
     recognition.onend = () => {
       if (this.listening && !this.recognitionPausedForSpeech) {
-        if (this.pendingInterim && !this.processingTranscript) {
-          const interim = this.pendingInterim;
-          this.pendingInterim = '';
-          window.setTimeout(() => this.handleTranscript(interim), 100);
+        const interim = this.pendingInterim;
+        this.pendingInterim = '';
+        if (interim && !this.processingTranscript) {
+          window.setTimeout(() => this.handleTranscript(interim, true), 100);
         }
         this.recognitionRetryCount += 1;
         const delay = Math.min(1500, 250 * this.recognitionRetryCount);
@@ -117,22 +109,18 @@ const VoiceAssistant = {
       this.lastRecognitionError = event.error || '';
       if (event.error === 'not-allowed') {
         this.stopListening();
-        this.addMessage('assistant', 'لم يتم السماح باستخدام الميكروفون. فعّل إذن الميكروفون للمتصفح وحاول مرة أخرى.');
-        this.speak('لم يتم السماح باستخدام الميكروفون');
+        this.setStatus('لم يتم السماح باستخدام الميكروفون. فعّل إذن الميكروفون للمتصفح وحاول مرة أخرى.');
       } else if (event.error === 'service-not-allowed') {
         this.stopListening();
         const message = 'خدمة التعرف الصوتي مقيدة في هذا المتصفح أو الجهاز.';
-        this.addMessage('assistant', message);
-        this.speak(message);
+        this.setStatus(message);
       } else if (event.error === 'audio-capture') {
         this.stopListening();
         const message = 'لا يوجد ميكروفون متاح أو يستخدمه تطبيق آخر.';
-        this.addMessage('assistant', message);
-        this.speak(message);
+        this.setStatus(message);
       } else if (event.error === 'network') {
         const message = 'تعذر اتصال ميكو بخدمة التعرف الصوتي بسبب الشبكة. تحقق من الإنترنت وانتظر ثواني قبل الكلام.';
-        this.addMessage('assistant', message);
-        this.speak(message);
+        this.setStatus(message);
       } else if (event.error === 'no-speech') {
         this.setStatus('لم أسمع صوتاً. اقترب من الميكروفون واضغط ميكو مرة أخرى.');
       } else if (event.error === 'aborted') {
@@ -140,12 +128,10 @@ const VoiceAssistant = {
       } else {
         const message = `تعذر تشغيل التعرف الصوتي (${event.error || 'خطأ غير معروف'}).`;
         this.setStatus(message);
-        this.addMessage('assistant', message);
       }
     };
     recognition.onnomatch = () => {
       this.setStatus('سمعت صوتاً لكن لم أتعرف على الكلمات. أعِد الكلام بهدوء أو استخدم الكتابة.');
-      this.addMessage('assistant', 'لم أتعرف على الكلمات بوضوح. ممكن تقولها تاني أو تكتب سؤالك هنا.');
     };
     recognition.onresult = (event) => {
       let interim = '';
@@ -157,7 +143,7 @@ const VoiceAssistant = {
             this.interimTimer = null;
           }
           this.pendingInterim = '';
-          this.handleTranscript(transcript);
+          this.handleTranscript(transcript, true);
         } else {
           interim = transcript;
           this.pendingInterim = transcript;
@@ -168,9 +154,8 @@ const VoiceAssistant = {
         if (this.interimTimer) window.clearTimeout(this.interimTimer);
         this.interimTimer = window.setTimeout(() => {
           const heard = this.pendingInterim;
-          this.pendingInterim = '';
           this.interimTimer = null;
-          if (heard && !this.processingTranscript) this.handleTranscript(heard);
+          if (heard) this.setStatus(`أسمع: ${heard}. انتظر حتى أنهي التعرف على الجملة.`);
         }, 900);
       }
     };
@@ -203,212 +188,21 @@ const VoiceAssistant = {
     this.ensureRecognitionRunning();
     this.requestWakeLock();
 
-    if (navigator.mediaDevices?.getUserMedia && !this.microphoneStream) {
-      navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      }).then(stream => {
-        this.microphoneStream = stream;
-        this.startMicrophoneMonitor(stream);
-        this.startMediaRecorder(stream);
-      }).catch(() => {
-        const message = 'لم يتم منح إذن الميكروفون. افتح إعدادات الموقع ثم اسمح بالميكروفون واضغط ميكو مرة أخرى.';
-        this.setStatus(message);
-        this.addMessage('assistant', message);
-      });
-    }
-  },
-
-  startMicrophoneMonitor(stream) {
-    try {
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) return;
-      if (!this.audioContext) this.audioContext = new AudioContextClass();
-      const source = this.audioContext.createMediaStreamSource(stream);
-      this.analyser = this.audioContext.createAnalyser();
-      this.analyser.fftSize = 256;
-      source.connect(this.analyser);
-      const samples = new Uint8Array(this.analyser.frequencyBinCount);
-      let detectedVoice = false;
-      const monitor = () => {
-        if (!this.listening || !this.analyser) return;
-        this.analyser.getByteTimeDomainData(samples);
-        let sum = 0;
-        for (const sample of samples) {
-          const centered = (sample - 128) / 128;
-          sum += centered * centered;
-        }
-        const level = Math.sqrt(sum / samples.length);
-        if (level > 0.035) {
-          if (!detectedVoice) {
-            detectedVoice = true;
-            this.setStatus('تم استقبال صوت من الميكروفون. تكلم بأمر واضح.');
-          }
-        } else if (detectedVoice) {
-          detectedVoice = false;
-          this.setStatus('ميكو تستمع الآن.');
-        }
-        window.requestAnimationFrame(monitor);
-      };
-      window.requestAnimationFrame(monitor);
-    } catch (_) {}
-  },
-
-  startMediaRecorder(stream) {
-    if (!window.MediaRecorder) {
-      this.setStatus('التسجيل المباشر غير مدعوم؛ استخدم ميزة التعرف النصي في المتصفح.');
-      return;
-    }
-    const preferredTypes = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'];
-    const mimeType = preferredTypes.find(type => MediaRecorder.isTypeSupported(type)) || '';
-    try {
-      this.mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-      this.mediaChunks = [];
-      this.mediaRecorder.ondataavailable = event => {
-        if (event.data && event.data.size > 0) this.mediaChunks.push(event.data);
-      };
-      this.mediaRecorder.onstop = () => {
-        const chunks = this.mediaChunks.splice(0);
-        if (chunks.length && this.listening && !this.speaking && Date.now() >= this.suppressMicUntil) {
-          this.sendRecordedAudio(chunks);
-        }
-        if (this.listening && !this.speaking && !this.recognitionPausedForSpeech && !this.mediaRecorder?.recordingRestartBlocked) {
-          this.restartMediaRecorder();
-        }
-      };
-      this.mediaRecorder.start(500);
-      this.mediaSegmentTimer = window.setInterval(() => {
-        if (!this.listening) return;
-        if (this.mediaRecorder && this.mediaRecorder.state === 'recording') this.mediaRecorder.stop();
-      }, 10000);
-      this.setStatus('ميكو تسجل الصوت وترسله للفهم الآن.');
-    } catch (_) {
-      this.mediaRecorder = null;
-      this.setStatus('تعذر تسجيل الصوت المباشر. يمكنك استخدام حقل الكتابة.');
-    }
-  },
-
-  restartMediaRecorder() {
-    if (!this.microphoneStream || !this.listening) return;
-    const mimeType = this.mediaRecorder?.mimeType || '';
-    try {
-      this.mediaRecorder = new MediaRecorder(this.microphoneStream, mimeType ? { mimeType } : undefined);
-      this.mediaChunks = [];
-      this.mediaRecorder.ondataavailable = event => {
-        if (event.data && event.data.size > 0) this.mediaChunks.push(event.data);
-      };
-      this.mediaRecorder.onstop = () => {
-        const chunks = this.mediaChunks.splice(0);
-        if (chunks.length && this.listening && !this.speaking && Date.now() >= this.suppressMicUntil) {
-          this.sendRecordedAudio(chunks);
-        }
-        if (this.listening && !this.speaking && !this.recognitionPausedForSpeech) this.restartMediaRecorder();
-      };
-      this.mediaRecorder.start(500);
-    } catch (_) {
-      this.mediaRecorder = null;
-    }
-  },
-
-  async sendRecordedAudio(chunks) {
-    if (!chunks.length || this.isSendingAudio) return;
-    this.isSendingAudio = true;
-    this.setStatus('جاري فهم الصوت وإرسال الرد...');
-    try {
-      const mimeType = this.mediaRecorder?.mimeType || chunks[0].type || 'audio/webm';
-      const blob = new Blob(chunks, { type: mimeType });
-      if (blob.size < 300) {
-        this.setStatus('لم تُسجَّل عبارة مسموعة. تكلم بصوت واضح لمدة ثانيتين على الأقل.');
-        return;
-      }
-      const base64 = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
-        reader.onerror = () => reject(new Error('تعذر قراءة تسجيل الصوت'));
-        reader.readAsDataURL(blob);
-      });
-      if (!base64) throw new Error('تسجيل الصوت فارغ');
-
-      const [materials, products, production, invoices, settings, salesReps] = await Promise.all([
-        db.getAll('materials'),
-        db.getAll('products'),
-        db.getAll('production'),
-        db.getAll('invoices'),
-        db.getAll('settings'),
-        db.getAll('salesReps')
-      ]);
-      const settingsObject = {};
-      (settings || []).forEach(setting => { settingsObject[setting.key] = setting.value; });
-      const snapshot = {
-        app: 'Rose Cosmetics',
-        currency: settingsObject.appConfig?.currency || 'ج.م',
-        storeName: settingsObject.appConfig?.storeName || '',
-        materials,
-        products,
-        production,
-        invoices,
-        salesReps,
-        settings: settingsObject
-      };
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 30000);
-      const response = await fetch('/api/assistant/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          message: 'استمع للعبارة الصوتية باللهجة المصرية وأجب بها ووفقاً لبيانات البرنامج.',
-          audioBase64: base64,
-          audioMimeType: mimeType,
-          snapshot,
-          history: this.conversationHistory
-        })
-      });
-      window.clearTimeout(timeoutId);
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.reply) throw new Error(result.error || 'تعذر الرد على التسجيل الصوتي');
-      const reply = result.reply.trim();
-      this.conversationHistory.push({ role: 'assistant', text: reply });
-      this.conversationHistory = this.conversationHistory.slice(-12);
-      this.lastResponse = reply;
-      this.addMessage('assistant', reply);
-      this.speak(reply);
-      this.setStatus('تم الرد على التسجيل الصوتي.');
-    } catch (error) {
-      const message = error.name === 'AbortError'
-        ? 'استغرق فهم الصوت وقتاً أطول من المعتاد. أعد الالجملة أو استخدم الكتابة.'
-        : 'تعذر فهم التسجيل الصوتي حالياً. أعد الالجملة بهدوء أو استخدم الكتابة.';
-      this.lastResponse = message;
-      this.addMessage('assistant', message);
-      this.speak(message);
-      this.setStatus(message);
-    } finally {
-      this.isSendingAudio = false;
-      if (this.listening) window.setTimeout(() => this.ensureRecognitionRunning(), 500);
-    }
   },
 
   stopListening() {
     this.listening = false;
     this.recognitionPausedForSpeech = false;
-    this.suppressMicUntil = 0;
+    this.pendingInterim = '';
+    if (this.interimTimer) {
+      window.clearTimeout(this.interimTimer);
+      this.interimTimer = null;
+    }
     if (this.recognition) {
       try { this.recognition.stop(); } catch (_) {}
     }
-    if (this.microphoneStream) {
-      this.microphoneStream.getTracks().forEach(track => track.stop());
-      this.microphoneStream = null;
-    }
-    if (this.mediaSegmentTimer) {
-      window.clearTimeout(this.mediaSegmentTimer);
-      this.mediaSegmentTimer = null;
-    }
-    if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-      try { this.mediaRecorder.stop(); } catch (_) {}
-    }
-    this.mediaRecorder = null;
-    this.mediaChunks = [];
-    this.analyser = null;
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    this.speaking = false;
     this.releaseWakeLock();
     this.updateListeningUi();
     this.setStatus('تم إيقاف الاستماع.');
@@ -463,10 +257,14 @@ const VoiceAssistant = {
   },
 
   stripWakeWords(text) {
-    return this.normalize(text)
-      .replace(/^يا\s*(ميكو|مساعد|مساعده|موسا)?\s*/, '')
-      .replace(/^(ميكو|مساعد|مساعده)\s*/, '')
+    return String(text || '')
+      .trim()
+      .replace(/^(?:يا\s*)?(?:ميكو|ميكا|ميكه|ميكوا)\s*/i, '')
       .trim();
+  },
+
+  hasWakeWord(text) {
+    return /^(?:يا\s*)?(?:ميكو|ميكا|ميكه|ميكوا)(?:\s|$)/.test(this.normalize(text));
   },
 
   levenshtein(first, second) {
@@ -518,9 +316,19 @@ const VoiceAssistant = {
     return bestScore > 0 ? best : null;
   },
 
-  async handleTranscript(rawText) {
+  async handleTranscript(rawText, isVoiceInput = false) {
     const text = rawText.trim();
     if (!text) return;
+    if (this.processingTranscript) return;
+    if (isVoiceInput && !this.hasWakeWord(text)) {
+      this.setStatus('لم ألتقط كلمة «يا ميكو»، لذلك تجاهلت الكلام.');
+      return;
+    }
+    const command = isVoiceInput ? this.stripWakeWords(text) : text;
+    if (!command) {
+      this.setStatus('اكتمل التنبيه. قل طلبك بعد «يا ميكو».');
+      return;
+    }
     const now = Date.now();
     const normalizedText = this.normalize(text);
     if (normalizedText === this.lastProcessedText && now - this.processedAt < 2500) return;
@@ -528,7 +336,6 @@ const VoiceAssistant = {
     this.processedAt = now;
     this.processingTranscript = true;
     this.addMessage('user', text);
-    const command = this.stripWakeWords(text);
     this.setStatus(`جاري البحث عن: ${text}`);
     this.speakHint = null;
 
@@ -564,7 +371,7 @@ const VoiceAssistant = {
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
-          message: text,
+          message: command,
           snapshot,
           history: this.conversationHistory
         })
@@ -753,23 +560,14 @@ const VoiceAssistant = {
     if (!('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     this.speaking = true;
-    this.suppressMicUntil = Date.now() + 3000;
-    if (this.mediaSegmentTimer) {
-      window.clearInterval(this.mediaSegmentTimer);
-      this.mediaSegmentTimer = null;
-    }
-    if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
-      try { this.mediaRecorder.stop(); } catch (_) {}
-    }
-    this.mediaChunks = [];
     if (this.listening && this.recognition) {
       this.recognitionPausedForSpeech = true;
       try { this.recognition.stop(); } catch (_) {}
     }
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'ar-EG';
-    utterance.rate = 0.92;
-    utterance.pitch = 1.12;
+    utterance.rate = 0.82;
+    utterance.pitch = 1.08;
     const voices = window.speechSynthesis.getVoices();
     const femaleVoiceNames = /(female|woman|zira|hoda|laila|layla|salma|mona|aya|mira|nadia|na(?:d|t)aly|samira)/i;
     const femaleVoice = voices.find(voice => /^(ar|en)/i.test(voice.lang) && femaleVoiceNames.test(`${voice.name} ${voice.lang}`));
@@ -781,20 +579,16 @@ const VoiceAssistant = {
     utterance.onend = () => {
       this.speaking = false;
       this.recognitionPausedForSpeech = false;
-      this.suppressMicUntil = Date.now() + 1200;
       window.setTimeout(() => {
-        if (this.listening && this.microphoneStream) this.startMediaRecorder(this.microphoneStream);
         this.ensureRecognitionRunning();
-      }, 1400);
+      }, 700);
     };
     utterance.onerror = () => {
       this.speaking = false;
       this.recognitionPausedForSpeech = false;
-      this.suppressMicUntil = Date.now() + 1200;
       window.setTimeout(() => {
-        if (this.listening && this.microphoneStream) this.startMediaRecorder(this.microphoneStream);
         this.ensureRecognitionRunning();
-      }, 1400);
+      }, 700);
     };
     window.speechSynthesis.speak(utterance);
   }
