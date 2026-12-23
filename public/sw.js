@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rose-cosmetics-v3.24';
+const CACHE_NAME = 'rose-cosmetics-v3.25';
 const ASSETS = [
   './',
   './index.html',
@@ -11,7 +11,7 @@ const ASSETS = [
   './js/inventory.js?v=3.22',
   './js/sales-reps.js?v=3.23',
   './js/settings.js?v=3.22',
-  './js/voice-assistant.js?v=3.24',
+  './js/voice-assistant.js?v=3.25',
   './js/app.js?v=3.22',
   './manifest.json',
   './assets/icon-192.svg?v=3.22',

@@ -385,7 +385,6 @@ const VoiceAssistant = {
         this.conversationHistory = this.conversationHistory.slice(-12);
         this.lastResponse = reply;
         this.addMessage('assistant', reply);
-        this.speak(reply);
         this.processingTranscript = false;
         return;
       }
@@ -395,7 +394,6 @@ const VoiceAssistant = {
       console.warn('Miko Gemini fallback:', error.message);
       this.lastResponse = fallback;
       this.addMessage('assistant', fallback);
-      this.speak(fallback);
       this.processingTranscript = false;
       return;
     }
@@ -404,7 +402,6 @@ const VoiceAssistant = {
       const response = 'أنا مساعد للقراءة والاستعلام فقط. لا أستطيع تعديل البرنامج أو تنفيذ إضافة أو حذف أو تصنيع أو بيع.';
       this.lastResponse = response;
       this.addMessage('assistant', response);
-      this.speak(response);
       this.processingTranscript = false;
       return;
     }
@@ -412,7 +409,6 @@ const VoiceAssistant = {
     if (/توقف|ايقاف|وقف الاستماع|اقفل المساعد/.test(command)) {
       const response = 'تم إيقاف الاستماع.';
       this.addMessage('assistant', response);
-      this.speak(response);
       this.stopListening();
       this.processingTranscript = false;
       return;
@@ -522,7 +518,6 @@ const VoiceAssistant = {
 
     this.lastResponse = response;
     this.addMessage('assistant', response);
-    this.speak(response);
     this.processingTranscript = false;
   },
 
