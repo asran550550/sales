@@ -5,7 +5,7 @@
  */
 
 const DB_NAME = 'RoseCosmeticsDB';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 class CosmeticsDB {
   constructor() {
@@ -107,6 +107,12 @@ class CosmeticsDB {
           const repStore = db.createObjectStore('salesReps', { keyPath: 'id', autoIncrement: true });
           repStore.createIndex('name', 'name', { unique: false });
           repStore.createIndex('phone', 'phone', { unique: false });
+        }
+
+        if (!db.objectStoreNames.contains('customers')) {
+          const customerStore = db.createObjectStore('customers', { keyPath: 'id', autoIncrement: true });
+          customerStore.createIndex('name', 'name', { unique: false });
+          customerStore.createIndex('phone', 'phone', { unique: false });
         }
       };
 
@@ -546,7 +552,7 @@ class CosmeticsDB {
       }
       return await res.json();
     }
-    const { items, customerName, customerPhone, paymentMethod, paidAmount, discount = 0, taxAmount = 0, notes = '', salesRepId = null, salesRepName = '' } = invoiceData;
+    const { items, customerId = null, customerName, customerPhone, paymentMethod, paidAmount, discount = 0, taxAmount = 0, notes = '', salesRepId = null, salesRepName = '' } = invoiceData;
 
     if (!items || items.length === 0) {
       throw new Error('لا توجد أصناف في الفاتورة');
@@ -554,6 +560,8 @@ class CosmeticsDB {
 
     const products = await this.getAll('products');
     const productsMap = new Map(products.map(p => [p.id, p]));
+    const customer = customerId ? await this.getById('customers', Number(customerId)) : null;
+    if (customerId && !customer) throw new Error('العميل المختار غير موجود');
 
     // Validate stock
     for (const item of items) {
@@ -602,8 +610,9 @@ class CosmeticsDB {
     const invoiceRecord = {
       invoiceNumber,
       date: new Date().toISOString(),
-      customerName: customerName || 'عميل نقدي',
-      customerPhone: customerPhone || '',
+      customerId: customer ? Number(customer.id) : null,
+      customerName: customer ? customer.name : (customerName || 'عميل نقدي'),
+      customerPhone: customer ? (customer.phone || '') : (customerPhone || ''),
       paymentMethod: paymentMethod || 'cash',
       items: finalItems,
       subtotal,
@@ -964,13 +973,14 @@ class CosmeticsDB {
       }
     }
 
-    const [materials, products, production, invoices, settings, salesReps] = await Promise.all([
+    const [materials, products, production, invoices, settings, salesReps, customers] = await Promise.all([
       this.getAll('materials').catch(() => []),
       this.getAll('products').catch(() => []),
       this.getAll('production').catch(() => []),
       this.getAll('invoices').catch(() => []),
       this.getAll('settings').catch(() => []),
-      this.getAll('salesReps').catch(() => [])
+      this.getAll('salesReps').catch(() => []),
+      this.getAll('customers').catch(() => [])
     ]);
 
     const cleanMaterials = Array.isArray(materials) ? materials : [];
@@ -1005,6 +1015,7 @@ class CosmeticsDB {
         production: cleanProduction,
         invoices: cleanInvoices,
         salesReps: Array.isArray(salesReps) ? salesReps : [],
+        customers: Array.isArray(customers) ? customers : [],
         settings: cleanSettings
       }
     };
@@ -1066,9 +1077,10 @@ class CosmeticsDB {
       }
     }
     const salesReps = Array.isArray(rawData.salesReps) ? rawData.salesReps : [];
+    const customers = Array.isArray(rawData.customers) ? rawData.customers : [];
 
     // Validate that the file actually contains any cosmetic system data
-    if (materials.length === 0 && products.length === 0 && invoices.length === 0) {
+    if (materials.length === 0 && products.length === 0 && invoices.length === 0 && customers.length === 0) {
       throw new Error('الملف لا يحتوي على سجلات مطابقة (مواد خام أو منتجات أو فواتير)');
     }
 
@@ -1078,7 +1090,7 @@ class CosmeticsDB {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          data: { materials, products, production, invoices, settings, salesReps }
+          data: { materials, products, production, invoices, settings, salesReps, customers }
         })
       });
       if (!res.ok) {
@@ -1096,7 +1108,7 @@ class CosmeticsDB {
     // B. If running in Local / Offline Storage mode (IndexedDB)
     return new Promise((resolve, reject) => {
       try {
-        const tx = this.db.transaction(['materials', 'products', 'production', 'invoices', 'settings', 'salesReps'], 'readwrite');
+        const tx = this.db.transaction(['materials', 'products', 'production', 'invoices', 'settings', 'salesReps', 'customers'], 'readwrite');
 
         tx.onabort = () => reject(tx.error || new Error('فشلت عملية حفظ النسخة في المتصفح'));
         tx.onerror = () => reject(tx.error || new Error('خطأ في قاعدة بيانات المتصفح'));
@@ -1114,6 +1126,7 @@ class CosmeticsDB {
         tx.objectStore('invoices').clear();
         tx.objectStore('settings').clear();
         tx.objectStore('salesReps').clear();
+        tx.objectStore('customers').clear();
 
         const matStore = tx.objectStore('materials');
         for (const m of materials) {
@@ -1154,6 +1167,13 @@ class CosmeticsDB {
         for (const rep of salesReps) {
           if (rep && typeof rep === 'object') {
             repStore.put(rep);
+          }
+        }
+
+        const customerStore = tx.objectStore('customers');
+        for (const customer of customers) {
+          if (customer && typeof customer === 'object') {
+            customerStore.put(customer);
           }
         }
       } catch (err) {

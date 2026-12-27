@@ -74,6 +74,13 @@ const POS = {
     }
     document.getElementById('checkout-payment-method')?.addEventListener('change', () => this.updateCheckoutPaidAmount());
     document.getElementById('checkout-paid-amount')?.addEventListener('input', () => this.updateCheckoutRemaining());
+    document.getElementById('checkout-customer-select')?.addEventListener('change', event => this.selectCustomer(event.target.value));
+    ['checkout-customer-name', 'checkout-customer-phone'].forEach(id => {
+      document.getElementById(id)?.addEventListener('input', () => {
+        const select = document.getElementById('checkout-customer-select');
+        if (select?.value) select.value = '';
+      });
+    });
   },
 
   renderCategories() {
@@ -296,6 +303,7 @@ const POS = {
     document.getElementById('checkout-modal-total').textContent = `${total.toFixed(2)} ${curr}`;
     document.getElementById('checkout-customer-name').value = 'عميل نقدي';
     document.getElementById('checkout-customer-phone').value = '';
+    await this.populateCustomers();
     document.getElementById('checkout-payment-method').value = 'cash';
     const paidInput = document.getElementById('checkout-paid-amount');
     if (paidInput) {
@@ -335,11 +343,37 @@ const POS = {
       activeReps.map(rep => `<option value="${rep.id}" data-name="${String(rep.name).replace(/"/g, '&quot;')}">${rep.name}</option>`).join('');
   },
 
+  async populateCustomers() {
+    const select = document.getElementById('checkout-customer-select');
+    if (!select) return;
+    const customers = await db.getAll('customers');
+    const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[char]);
+    select.innerHTML = '<option value="">عميل نقدي / إدخال بيانات يدوياً</option>' +
+      (Array.isArray(customers) ? customers : []).map(customer =>
+        `<option value="${Number(customer.id)}">${escape(customer.name)}${customer.phone ? ` - ${escape(customer.phone)}` : ''}</option>`
+      ).join('');
+  },
+
+  async selectCustomer(id) {
+    if (!id) return;
+    const customer = await db.getById('customers', Number(id));
+    if (!customer) {
+      App.toast('العميل المختار غير موجود', 'error');
+      document.getElementById('checkout-customer-select').value = '';
+      return;
+    }
+    document.getElementById('checkout-customer-name').value = customer.name || '';
+    document.getElementById('checkout-customer-phone').value = customer.phone || '';
+  },
+
   async processSale(shouldPrint = true) {
     if (this.cart.length === 0) return;
 
     const customerName = document.getElementById('checkout-customer-name').value.trim() || 'عميل نقدي';
     const customerPhone = document.getElementById('checkout-customer-phone').value.trim();
+    const customerId = Number(document.getElementById('checkout-customer-select')?.value) || null;
     const paymentMethod = document.getElementById('checkout-payment-method').value;
     const paidAmount = Number(document.getElementById('checkout-paid-amount')?.value) || 0;
     const notes = document.getElementById('checkout-notes').value.trim();
@@ -365,6 +399,7 @@ const POS = {
       const invoice = await db.createInvoice({
         customerName,
         customerPhone,
+        customerId,
         paymentMethod,
         paidAmount,
         discount,

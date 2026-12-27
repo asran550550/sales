@@ -25,6 +25,7 @@ const App = {
     await POS.init();
     await InvoicesManager.init();
     await InventoryManager.init();
+    await CustomersManager.init();
     await SalesRepsManager.init();
     await SettingsManager.init();
 
@@ -133,6 +134,7 @@ const App = {
       materials: { title: 'المواد الخام بالجرام', sub: 'إدارة وتتبع رصيد الخامات وتكلفتها بالجرام والكيلو' },
       products: { title: 'المنتجات والتصنيع (BOM)', sub: 'تركيبات المستحضرات، حساب التكلفة، وهامش الربح والإنتاج' },
       invoices: { title: 'سجل الفواتير والمبيعات', sub: 'متابعة الفواتير السابقة، الطباعة، ومرتجعات المبيعات' },
+      customers: { title: 'إدارة العملاء', sub: 'إضافة بيانات العملاء ومتابعة مشترياتهم والمبالغ المستحقة' },
       'sales-reps': { title: 'مندوبو المبيعات والعمولات', sub: 'إدارة الموظفين وحساب عمولة 20% من صافي ربح الفواتير' },
       inventory: { title: 'المخزون والجرد المالي', sub: 'جرد الخامات والمنتجات وقيمتها السوقية وتنبيهات النواقص' },
       settings: { title: 'إعدادات النظام والنسخ الاحتياطي', sub: 'تخصيص المتجر، تصدير واسترجاع قاعدة البيانات في المتصفح' }
@@ -151,6 +153,7 @@ const App = {
     if (tabId === 'materials') MaterialsManager.render();
     if (tabId === 'products') ProductsManager.render();
     if (tabId === 'invoices') InvoicesManager.render();
+    if (tabId === 'customers') CustomersManager.render();
     if (tabId === 'sales-reps') SalesRepsManager.render();
   },
 
