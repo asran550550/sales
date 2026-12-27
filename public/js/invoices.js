@@ -124,10 +124,12 @@ const InvoicesManager = {
       return `
         <tr style="${isRefunded ? 'opacity: 0.7; background-color: #fff1f2;' : ''}">
           <td>
+            <span class="invoice-mobile-label">رقم الفاتورة والتاريخ:</span>
             <strong style="color:var(--primary-dark);">${inv.invoiceNumber}</strong>
             <div style="font-size:0.78rem; color:var(--text-secondary); margin-top:.15rem;">${dateStr}</div>
           </td>
           <td>
+            <span class="invoice-mobile-label">العميل:</span>
             <strong>${inv.customerName}</strong>
             ${inv.customerPhone ? `<div style="font-size:0.75rem; color:var(--text-muted);">${inv.customerPhone}</div>` : ''}
           </td>

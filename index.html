@@ -670,10 +670,17 @@ svg {
   overflow-wrap: anywhere;
 }
 
+#tab-invoices #invoices-table th {
+  white-space: normal;
+  line-height: 1.25;
+  vertical-align: middle;
+  text-align: center;
+}
+
 #tab-invoices #invoices-table th:nth-child(1),
-#tab-invoices #invoices-table td:nth-child(1) { width: 150px; }
+#tab-invoices #invoices-table td:nth-child(1) { width: 190px; }
 #tab-invoices #invoices-table th:nth-child(2),
-#tab-invoices #invoices-table td:nth-child(2) { width: 125px; }
+#tab-invoices #invoices-table td:nth-child(2) { width: 150px; }
 #tab-invoices #invoices-table th:nth-child(3),
 #tab-invoices #invoices-table td:nth-child(3) { width: 150px; }
 #tab-invoices #invoices-table th:nth-child(4),
@@ -690,6 +697,10 @@ svg {
 #tab-invoices #invoices-table td:nth-child(9) { width: 110px; }
 #tab-invoices #invoices-table th:nth-child(10),
 #tab-invoices #invoices-table td:nth-child(10) { width: 150px; }
+
+.invoice-mobile-label {
+  display: none;
+}
 
 /* Badges */
 .badge {
@@ -1725,6 +1736,13 @@ svg {
     grid-column: 1 / -1 !important;
   }
 
+  #tab-invoices .invoice-mobile-label {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-bottom: 0.12rem;
+  }
+
   #tab-invoices .custom-table td:nth-child(3),
   #tab-invoices .custom-table td:nth-child(5),
   #tab-invoices .custom-table td:nth-child(6),
@@ -2332,7 +2350,7 @@ svg {
               <table id="invoices-table" class="custom-table">
                 <thead>
                   <tr>
-                    <th>رقم الفاتورة والتاريخ والوقت</th>
+                    <th>الفاتورة / التاريخ والوقت</th>
                     <th>العميل</th>
                     <th>الأصناف المباعة</th>
                     <th>صافي القيمة</th>
@@ -3977,7 +3995,7 @@ svg {
   <script src="js/materials.js?v=3.22"></script>
   <script src="js/products.js?v=3.22"></script>
   <script src="js/pos.js?v=3.27"></script>
-  <script src="js/invoices.js?v=3.30"></script>
+  <script src="js/invoices.js?v=3.31"></script>
   <script src="js/inventory.js?v=3.22"></script>
   <script src="js/sales-reps.js?v=3.23"></script>
   <script src="js/customers.js?v=1.2"></script>
