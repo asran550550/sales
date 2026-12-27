@@ -224,7 +224,77 @@ async function ensureTables() {
     await seedDemoData();
   }
 
+  await migrateLegacyCustomers();
   tablesInitialized = true;
+}
+
+async function migrateLegacyCustomers() {
+  if (!client) return { success: true, created: 0, linked: 0 };
+
+  const normalizeName = value => String(value || '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const normalizePhone = value => String(value || '')
+    .replace(/[^\d]/g, '')
+    .replace(/^002/, '')
+    .replace(/^20(?=\d{10})/, '');
+  const isWalkIn = value => {
+    const name = normalizeName(value).toLowerCase();
+    return !name || ['عميل نقدي', 'عميل مجهول', 'عميل عام', 'cash customer', 'walk-in', '-'].includes(name);
+  };
+
+  const [customerResult, invoiceResult] = await Promise.all([
+    client.execute("SELECT * FROM customers"),
+    client.execute("SELECT id, customerId, customerName, customerPhone FROM invoices")
+  ]);
+  const customerByPhone = new Map();
+  const customerByName = new Map();
+  (customerResult.rows || []).forEach(customer => {
+    const phone = normalizePhone(customer.phone);
+    const name = normalizeName(customer.name).toLowerCase();
+    if (phone) customerByPhone.set(phone, customer);
+    if (name && !isWalkIn(name)) customerByName.set(name, customer);
+  });
+
+  let created = 0;
+  let linked = 0;
+  for (const invoice of invoiceResult.rows || []) {
+    if (Number(invoice.customerId)) continue;
+    const rawName = String(invoice.customerName || '').trim();
+    if (isWalkIn(rawName)) continue;
+    const phone = normalizePhone(invoice.customerPhone);
+    const nameKey = normalizeName(rawName).toLowerCase();
+
+    let customer = phone ? customerByPhone.get(phone) : null;
+    if (!customer && nameKey) customer = customerByName.get(nameKey);
+
+    if (!customer) {
+      const now = new Date().toISOString();
+      const inserted = await client.execute({
+        sql: `INSERT INTO customers (name, phone, address, notes, createdAt, updatedAt)
+              VALUES (?, ?, ?, ?, ?, ?)`,
+        args: [rawName, String(invoice.customerPhone || '').trim(), '', 'تمت الإضافة تلقائياً من الفواتير القديمة', now, now]
+      });
+      const createdResult = await client.execute({
+        sql: "SELECT * FROM customers WHERE id = ?",
+        args: [Number(inserted.lastInsertRowid)]
+      });
+      customer = createdResult.rows[0];
+      created++;
+      if (phone) customerByPhone.set(phone, customer);
+      if (nameKey) customerByName.set(nameKey, customer);
+    }
+
+    await client.execute({
+      sql: "UPDATE invoices SET customerId=?, customerName=?, customerPhone=? WHERE id=?",
+      args: [Number(customer.id), customer.name, customer.phone || String(invoice.customerPhone || '').trim(), Number(invoice.id)]
+    });
+    linked++;
+  }
+
+  return { success: true, created, linked };
 }
 
 async function seedDemoData() {
@@ -792,6 +862,12 @@ ${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
 
     // --- CUSTOMERS ---
     if (resource === 'customers') {
+      if (req.method === 'POST' && idOrSub === 'migrate') {
+        await ensureTables();
+        const result = await migrateLegacyCustomers();
+        return res.json(result);
+      }
+
       if (req.method === 'GET') {
         const result = await client.execute("SELECT * FROM customers ORDER BY name COLLATE NOCASE ASC");
         return res.json(result.rows);

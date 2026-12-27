@@ -4,6 +4,7 @@ const CustomersManager = {
 
   async init() {
     document.getElementById('btn-add-customer')?.addEventListener('click', () => this.openForm());
+    document.getElementById('btn-import-legacy-customers')?.addEventListener('click', () => this.importLegacyCustomers());
     document.getElementById('customers-search')?.addEventListener('input', () => this.renderTable());
     document.getElementById('form-customer')?.addEventListener('submit', event => this.save(event));
     document.getElementById('customers-table-body')?.addEventListener('click', event => {
@@ -28,6 +29,20 @@ const CustomersManager = {
     this.customers = Array.isArray(customers) ? customers : [];
     this.invoices = Array.isArray(invoices) ? invoices : [];
     this.renderTable();
+  },
+
+  async importLegacyCustomers() {
+    try {
+      const result = await db.migrateLegacyCustomers();
+      await this.render();
+      if (window.POS) await POS.populateCustomers();
+      App.toast(
+        `تمت إضافة ${Number(result.created) || 0} عميل وربط ${Number(result.linked) || 0} فاتورة`,
+        'success'
+      );
+    } catch (error) {
+      App.toast(error.message || 'تعذر استيراد العملاء من الفواتير القديمة', 'error');
+    }
   },
 
   renderTable() {

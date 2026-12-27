@@ -51,6 +51,9 @@ class CosmeticsDB {
             this.isReady = true;
             console.log('🌸 Connected to RoseCosmetics Cloud Server Database!');
             this.updateOnlineBadge(true);
+            await this.migrateLegacyCustomers().catch(error => {
+              console.warn('Legacy customer migration warning:', error);
+            });
             return true;
           }
         }
@@ -152,6 +155,8 @@ class CosmeticsDB {
       });
     }
 
+    await this.migrateLegacyCustomers();
+
     if (!this.useApi) {
       const invoiceTx = this.db.transaction('invoices', 'readwrite');
       const invoiceStore = invoiceTx.objectStore('invoices');
@@ -204,6 +209,98 @@ class CosmeticsDB {
         dot.style.boxShadow = '0 0 8px #38bdf8';
       }
     }, 300);
+  }
+
+  async migrateLegacyCustomers() {
+    await this._ensureDb();
+    if (this.useApi) {
+      const res = await fetch('/api/customers/migrate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'تعذر ترحيل العملاء من الفواتير القديمة');
+      return result;
+    }
+
+    const normalizeName = value => String(value || '')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const normalizePhone = value => String(value || '').replace(/[^\d]/g, '').replace(/^002/, '').replace(/^20(?=\d{10})/, '');
+    const isWalkIn = value => {
+      const name = normalizeName(value).toLowerCase();
+      return !name || ['عميل نقدي', 'عميل مجهول', 'عميل عام', 'cash customer', 'walk-in', '-'].includes(name);
+    };
+
+    const [customers, invoices] = await Promise.all([
+      this.getAll('customers'),
+      this.getAll('invoices')
+    ]);
+    const customerByPhone = new Map();
+    const customerByName = new Map();
+    let nextCustomerId = 1;
+    (customers || []).forEach(customer => {
+      const id = Number(customer.id) || 0;
+      if (id >= nextCustomerId) nextCustomerId = id + 1;
+      const phone = normalizePhone(customer.phone);
+      const name = normalizeName(customer.name).toLowerCase();
+      if (phone) customerByPhone.set(phone, customer);
+      if (name && !isWalkIn(name)) customerByName.set(name, customer);
+    });
+
+    let created = 0;
+    let linked = 0;
+    await new Promise((resolve, reject) => {
+      const tx = this.db.transaction(['customers', 'invoices'], 'readwrite');
+      const customerStore = tx.objectStore('customers');
+      const invoiceStore = tx.objectStore('invoices');
+
+      (invoices || []).forEach(invoice => {
+        if (Number(invoice.customerId)) return;
+
+        const rawName = String(invoice.customerName || '').trim();
+        if (isWalkIn(rawName)) return;
+        const phone = normalizePhone(invoice.customerPhone);
+        const nameKey = normalizeName(rawName).toLowerCase();
+
+        let customer = phone ? customerByPhone.get(phone) : null;
+        if (!customer && nameKey) customer = customerByName.get(nameKey);
+
+        if (!customer) {
+          const now = new Date().toISOString();
+          const id = nextCustomerId++;
+          customer = {
+            id,
+            name: rawName,
+            phone: String(invoice.customerPhone || '').trim(),
+            address: '',
+            notes: 'تمت الإضافة تلقائياً من الفواتير القديمة',
+            createdAt: now,
+            updatedAt: now
+          };
+          customerStore.put(customer);
+          created++;
+          if (phone) customerByPhone.set(phone, customer);
+          if (nameKey) customerByName.set(nameKey, customer);
+        }
+
+        invoice.customerId = Number(customer.id);
+        if (!String(invoice.customerPhone || '').trim() && customer.phone) {
+          invoice.customerPhone = customer.phone;
+        }
+        invoice.customerName = customer.name;
+        invoiceStore.put(invoice);
+        linked++;
+      });
+
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('تعذر ترحيل العملاء'));
+    });
+
+    return { success: true, created, linked };
   }
 
   // --- Generic Store Operations ---
