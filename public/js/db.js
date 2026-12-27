@@ -915,6 +915,53 @@ class CosmeticsDB {
     };
   }
 
+  async setInvoicePaidAmount(invoiceId, amount) {
+    await this._ensureDb();
+    const paidAmount = Math.round(Number(amount) * 100) / 100;
+    if (!Number.isFinite(paidAmount) || paidAmount < 0) {
+      throw new Error('أدخل إجمالي المبلغ المدفوع بشكل صحيح');
+    }
+
+    if (this.useApi) {
+      const res = await fetch(`/api/invoices/${invoiceId}/payment`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paidAmount })
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'تعذر تعديل المبلغ المدفوع');
+      return result;
+    }
+
+    const invoice = await this.getById('invoices', invoiceId);
+    if (!invoice) throw new Error('الفاتورة غير موجودة');
+    if (invoice.status === 'refunded') throw new Error('لا يمكن تعديل دفعة فاتورة مسترجعة');
+    const total = Math.round((Number(invoice.total) || 0) * 100) / 100;
+    if (paidAmount > total) throw new Error(`المبلغ المدفوع لا يمكن أن يتجاوز إجمالي الفاتورة (${total.toFixed(2)})`);
+
+    const previousPaid = Math.max(0, Math.min(total, Math.round((Number(invoice.paidAmount) || 0) * 100) / 100));
+    const paymentHistory = Array.isArray(invoice.paymentHistory) ? [...invoice.paymentHistory] : [];
+    const adjustment = Math.round((paidAmount - previousPaid) * 100) / 100;
+    if (adjustment !== 0) {
+      paymentHistory.push({
+        amount: adjustment,
+        method: 'adjustment',
+        date: new Date().toISOString(),
+        note: 'تعديل إجمالي المبلغ المدفوع'
+      });
+    }
+    const paymentStatus = paidAmount >= total && total > 0 ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid';
+    const updatedInvoice = { ...invoice, paidAmount, paymentStatus, paymentHistory };
+    await this.update('invoices', updatedInvoice);
+    return {
+      success: true,
+      paidAmount,
+      remainingAmount: Math.max(0, Math.round((total - paidAmount) * 100) / 100),
+      paymentStatus,
+      paymentHistory
+    };
+  }
+
   async deleteInvoice(invoiceId) {
     await this._ensureDb();
 

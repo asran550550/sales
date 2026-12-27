@@ -163,13 +163,18 @@ const InvoicesManager = {
             </span>
           </td>
           <td>
-            <div style="display:flex; gap: 0.35rem;">
+            <div style="display:flex; flex-wrap:wrap; gap: 0.35rem;">
               <button class="btn btn-sm btn-secondary" onclick="InvoicesManager.viewInvoice(${inv.id})" title="عرض التفاصيل">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
               </button>
               ${!isRefunded && paymentState !== 'paid' ? `
                 <button class="btn btn-sm btn-primary" onclick="InvoicesManager.recordPayment(${inv.id})" title="تسجيل دفعة">
                   دفع
+                </button>
+              ` : ''}
+              ${!isRefunded ? `
+                <button class="btn btn-sm btn-secondary" onclick="InvoicesManager.adjustPaidAmount(${inv.id})" title="تعديل إجمالي ما دفعه العميل حتى الآن">
+                  تعديل المدفوع
                 </button>
               ` : ''}
               <button class="btn btn-sm btn-primary" onclick="InvoicesManager.reprintThermal(${inv.id})" title="طباعة إيصال حراري">
@@ -228,6 +233,34 @@ const InvoicesManager = {
       if (window.App) await App.updateDashboard();
     } catch (err) {
       App.toast(err.message || 'تعذر تسجيل الدفعة', 'error');
+    }
+  },
+
+  async adjustPaidAmount(id) {
+    const invoice = await db.getById('invoices', id);
+    if (!invoice) return;
+    if (invoice.status === 'refunded') {
+      App.toast('لا يمكن تعديل دفعة فاتورة مسترجعة', 'error');
+      return;
+    }
+    const total = Math.max(0, Number(invoice.total) || 0);
+    const currentPaid = this.getPaidAmount(invoice);
+    const amount = prompt(
+      `إجمالي الفاتورة: ${total.toFixed(2)}\nالمدفوع حالياً: ${currentPaid.toFixed(2)}\nاكتب إجمالي ما دفعه العميل حتى الآن:`,
+      currentPaid.toFixed(2)
+    );
+    if (amount === null) return;
+    if (!amount.trim()) {
+      App.toast('أدخل إجمالي المبلغ المدفوع', 'error');
+      return;
+    }
+    try {
+      await db.setInvoicePaidAmount(id, amount);
+      App.toast('تم تعديل المبلغ المدفوع والمتبقي للفاتورة', 'success');
+      await this.render();
+      if (window.App) await App.updateDashboard();
+    } catch (err) {
+      App.toast(err.message || 'تعذر تعديل المبلغ المدفوع', 'error');
     }
   },
 

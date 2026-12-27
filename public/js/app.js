@@ -286,6 +286,8 @@ const App = {
     // Total Completed Sales and Profits
     let totalSales = 0;
     let totalProfit = 0;
+    let totalPaid = 0;
+    let totalOutstanding = 0;
     let completedInvoicesCount = 0;
 
     const banner = document.getElementById('dash-empty-banner');
@@ -295,8 +297,14 @@ const App = {
 
     invoices.forEach(inv => {
       if (inv.status !== 'refunded') {
-        totalSales += (inv.total || 0);
-        totalProfit += (inv.netProfit || 0);
+        const invoiceTotal = Math.max(0, Number(inv.total) || 0);
+        const paidAmount = inv.paidAmount == null
+          ? (inv.paymentMethod === 'credit' ? 0 : invoiceTotal)
+          : Math.max(0, Math.min(invoiceTotal, Number(inv.paidAmount) || 0));
+        totalSales += invoiceTotal;
+        totalPaid += paidAmount;
+        totalOutstanding += Math.max(0, invoiceTotal - paidAmount);
+        totalProfit += Number(inv.netProfit) || 0;
         completedInvoicesCount++;
       }
     });
@@ -309,6 +317,8 @@ const App = {
 
     // Update KPI Card numbers
     document.getElementById('dash-total-sales').textContent = `${totalSales.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${curr}`;
+    document.getElementById('dash-paid-amount').textContent = `${totalPaid.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${curr}`;
+    document.getElementById('dash-outstanding-amount').textContent = `${totalOutstanding.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${curr}`;
     document.getElementById('dash-total-profit').textContent = `+${totalProfit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${curr}`;
     document.getElementById('dash-invoices-count').textContent = `${completedInvoicesCount} فاتورة`;
     document.getElementById('dash-inventory-val').textContent = `${productsCostVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${curr}`;

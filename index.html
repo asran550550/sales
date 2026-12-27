@@ -1924,13 +1924,39 @@ svg {
           <div class="stats-grid">
             <div class="stat-card">
               <div class="stat-info">
-                <p>إجمالي المبيعات المحققة</p>
+                <p>إجمالي قيمة الفواتير</p>
                 <h3 id="dash-total-sales">0.00 ج.م</h3>
               </div>
               <div class="stat-icon emerald">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
                   <line x1="12" y1="1" x2="12" y2="23"></line>
                   <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                </svg>
+              </div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-info">
+                <p>إجمالي المبالغ المدفوعة فعلياً</p>
+                <h3 id="dash-paid-amount" style="color:var(--success);">0.00 ج.م</h3>
+              </div>
+              <div class="stat-icon emerald">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 6L9 17l-5-5"></path>
+                  <circle cx="12" cy="12" r="10"></circle>
+                </svg>
+              </div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-info">
+                <p>المبالغ المستحقة والمتبقية للتحصيل</p>
+                <h3 id="dash-outstanding-amount" style="color:var(--danger);">0.00 ج.م</h3>
+              </div>
+              <div class="stat-icon amber">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <path d="M12 6v6l4 2"></path>
                 </svg>
               </div>
             </div>
@@ -3881,17 +3907,17 @@ svg {
   </style>
 
   <!-- Scripts -->
-  <script src="js/db.js?v=3.27"></script>
+  <script src="js/db.js?v=3.28"></script>
   <script src="js/materials.js?v=3.22"></script>
   <script src="js/products.js?v=3.22"></script>
   <script src="js/pos.js?v=3.27"></script>
-  <script src="js/invoices.js?v=3.26"></script>
+  <script src="js/invoices.js?v=3.27"></script>
   <script src="js/inventory.js?v=3.22"></script>
   <script src="js/sales-reps.js?v=3.23"></script>
   <script src="js/customers.js?v=1.0"></script>
   <script src="js/settings.js?v=3.22"></script>
   <script src="js/voice-assistant.js?v=3.25"></script>
-  <script src="js/app.js?v=3.23"></script>
+  <script src="js/app.js?v=3.24"></script>
   <script>
     (function(){
       var btn=document.getElementById('install-pwa-btn');

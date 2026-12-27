@@ -1025,6 +1025,62 @@ ${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
         }
       }
 
+      if (req.method === 'PUT' && idOrSub && subAction === 'payment') {
+        const tx = await client.transaction('write');
+        try {
+          const invoiceId = Number(idOrSub);
+          const invRes = await tx.execute({ sql: "SELECT * FROM invoices WHERE id = ?", args: [invoiceId] });
+          if (!invRes.rows.length) {
+            await tx.rollback();
+            return res.status(404).json({ error: 'الفاتورة غير موجودة' });
+          }
+          const invoice = formatRow(invRes.rows[0], ['items', 'paymentHistory']);
+          if (invoice.status === 'refunded') {
+            await tx.rollback();
+            return res.status(400).json({ error: 'لا يمكن تعديل دفعة فاتورة مسترجعة' });
+          }
+
+          const paidAmount = Math.round(Number(req.body?.paidAmount) * 100) / 100;
+          if (!Number.isFinite(paidAmount) || paidAmount < 0) {
+            await tx.rollback();
+            return res.status(400).json({ error: 'أدخل إجمالي المبلغ المدفوع بشكل صحيح' });
+          }
+          const total = Math.round((Number(invoice.total) || 0) * 100) / 100;
+          if (paidAmount > total) {
+            await tx.rollback();
+            return res.status(400).json({ error: `المبلغ المدفوع لا يمكن أن يتجاوز إجمالي الفاتورة (${total.toFixed(2)})` });
+          }
+
+          const previousPaid = Math.max(0, Math.min(total, Math.round((Number(invoice.paidAmount) || 0) * 100) / 100));
+          const history = Array.isArray(invoice.paymentHistory) ? invoice.paymentHistory : [];
+          const adjustment = Math.round((paidAmount - previousPaid) * 100) / 100;
+          if (adjustment !== 0) {
+            history.push({
+              amount: adjustment,
+              method: 'adjustment',
+              date: new Date().toISOString(),
+              note: 'تعديل إجمالي المبلغ المدفوع'
+            });
+          }
+          const paymentStatus = paidAmount >= total && total > 0 ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid';
+          await tx.execute({
+            sql: "UPDATE invoices SET paidAmount=?, paymentStatus=?, paymentHistory=? WHERE id=?",
+            args: [paidAmount, paymentStatus, JSON.stringify(history), invoiceId]
+          });
+          await tx.commit();
+          return res.json({
+            success: true,
+            paidAmount,
+            remainingAmount: Math.max(0, Math.round((total - paidAmount) * 100) / 100),
+            paymentStatus,
+            paymentHistory: history
+          });
+        } catch (err) {
+          await tx.rollback();
+          throw err;
+        }
+      }
+
       if (req.method === 'PUT' && idOrSub) {
         const invoiceId = Number(idOrSub);
         const tx = await client.transaction('write');
