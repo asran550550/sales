@@ -6,6 +6,7 @@ const CustomersManager = {
     document.getElementById('btn-add-customer')?.addEventListener('click', () => this.openForm());
     document.getElementById('btn-import-legacy-customers')?.addEventListener('click', () => this.importLegacyCustomers());
     document.getElementById('customers-search')?.addEventListener('input', () => this.renderTable());
+    document.getElementById('customers-purchases-sort')?.addEventListener('change', () => this.renderTable());
     document.getElementById('form-customer')?.addEventListener('submit', event => this.save(event));
     document.getElementById('customers-table-body')?.addEventListener('click', event => {
       const button = event.target.closest('[data-customer-action]');
@@ -51,9 +52,25 @@ const CustomersManager = {
     if (!body) return;
 
     const query = (document.getElementById('customers-search')?.value || '').trim().toLowerCase();
-    const visible = this.customers.filter(customer =>
+    let visible = this.customers.filter(customer =>
       !query || `${customer.name || ''} ${customer.phone || ''}`.toLowerCase().includes(query)
     );
+    const sortMode = document.getElementById('customers-purchases-sort')?.value || 'name';
+    if (sortMode === 'purchases-desc' || sortMode === 'purchases-asc') {
+      const getTotalPurchases = customer => this.getCustomerInvoices(customer)
+        .filter(invoice => invoice.status !== 'refunded')
+        .reduce((sum, invoice) => sum + (Number(invoice.total) || 0), 0);
+      visible = [...visible].sort((a, b) => {
+        const difference = getTotalPurchases(a) - getTotalPurchases(b);
+        return sortMode === 'purchases-desc'
+          ? -difference || String(a.name || '').localeCompare(String(b.name || ''), 'ar')
+          : difference || String(a.name || '').localeCompare(String(b.name || ''), 'ar');
+      });
+    } else {
+      visible = [...visible].sort((a, b) =>
+        String(a.name || '').localeCompare(String(b.name || ''), 'ar')
+      );
+    }
     if (count) count.textContent = `${this.customers.length} عميل`;
     if (!visible.length) {
       body.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:1.5rem;">${query ? 'لا توجد نتائج مطابقة' : 'لا يوجد عملاء مسجلون بعد'}</td></tr>`;
