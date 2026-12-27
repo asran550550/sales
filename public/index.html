@@ -2353,6 +2353,37 @@ svg {
           </div>
         </section>
 
+        <div id="modal-customer-history" class="modal-backdrop">
+          <div class="modal-dialog modal-lg">
+            <div class="modal-header">
+              <h3>سجل مشتريات العميل: <span id="customer-history-name"></span></h3>
+              <button type="button" class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+              <div id="customer-history-summary" style="margin-bottom:1rem;color:var(--text-secondary);"></div>
+              <div class="table-responsive">
+                <table class="custom-table">
+                  <thead>
+                    <tr>
+                      <th>التاريخ</th>
+                      <th>رقم الفاتورة</th>
+                      <th>المنتجات والكميات</th>
+                      <th>الإجمالي</th>
+                      <th>المدفوع</th>
+                      <th>المتبقي</th>
+                      <th>الحالة</th>
+                    </tr>
+                  </thead>
+                  <tbody id="customer-history-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" data-modal-close>إغلاق</button>
+            </div>
+          </div>
+        </div>
+
         <!-- ==========================================
              TAB 6: SALES REPS
              ========================================== -->
@@ -2508,12 +2539,6 @@ svg {
 
               <form id="form-settings">
                 <div class="form-row">
-                  <div class="form-group" style="grid-column: span 2;">
-                    <label class="form-label" for="checkout-customer-select">اختيار عميل مسجل (اختياري)</label>
-                    <select id="checkout-customer-select" class="form-control">
-                      <option value="">عميل نقدي / إدخال بيانات يدوياً</option>
-                    </select>
-                  </div>
                   <div class="form-group">
                     <label class="form-label">اسم النشاط التجاري / المعمل</label>
                     <input type="text" id="setting-store-name" class="form-control" required>
@@ -3292,6 +3317,13 @@ svg {
           <h2 id="checkout-modal-total" style="font-size:2.2rem; font-weight:800; color:var(--primary-dark); margin-top:0.25rem;">0.00 ج.م</h2>
         </div>
 
+        <div class="form-group">
+          <label class="form-label" for="checkout-customer-select">اختيار عميل مسجل (اختياري)</label>
+          <select id="checkout-customer-select" class="form-control">
+            <option value="">عميل نقدي / إدخال بيانات يدوياً</option>
+          </select>
+        </div>
+
         <div class="form-row">
           <div class="form-group">
             <label class="form-label">اسم العميل</label>
@@ -3914,7 +3946,7 @@ svg {
   <script src="js/invoices.js?v=3.27"></script>
   <script src="js/inventory.js?v=3.22"></script>
   <script src="js/sales-reps.js?v=3.23"></script>
-  <script src="js/customers.js?v=1.0"></script>
+  <script src="js/customers.js?v=1.1"></script>
   <script src="js/settings.js?v=3.22"></script>
   <script src="js/voice-assistant.js?v=3.25"></script>
   <script src="js/app.js?v=3.24"></script>
