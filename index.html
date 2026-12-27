@@ -659,6 +659,17 @@ svg {
   border-bottom: none;
 }
 
+#tab-invoices #invoices-table {
+  table-layout: fixed;
+  min-width: 980px;
+}
+
+#tab-invoices #invoices-table th,
+#tab-invoices #invoices-table td {
+  padding: 0.65rem 0.55rem;
+  overflow-wrap: anywhere;
+}
+
 /* Badges */
 .badge {
   display: inline-flex;
@@ -1664,18 +1675,17 @@ svg {
     padding: 0.38rem 0.2rem !important;
   }
 
-  #tab-invoices .custom-table td:nth-child(2),
-  #tab-invoices .custom-table td:nth-child(4),
+  #tab-invoices .custom-table td:nth-child(3),
+  #tab-invoices .custom-table td:nth-child(5),
   #tab-invoices .custom-table td:nth-child(6),
-  #tab-invoices .custom-table td:nth-child(7),
-  #tab-invoices .custom-table td:nth-child(8) {
+  #tab-invoices .custom-table td:nth-child(7) {
     display: none !important;
   }
 
-  #tab-invoices .custom-table td:nth-child(3),
-  #tab-invoices .custom-table td:nth-child(5),
-  #tab-invoices .custom-table td:nth-child(9),
-  #tab-invoices .custom-table td:nth-child(10) {
+  #tab-invoices .custom-table td:nth-child(2),
+  #tab-invoices .custom-table td:nth-child(4),
+  #tab-invoices .custom-table td:nth-child(8),
+  #tab-invoices .custom-table td:nth-child(9) {
     display: inline-block !important;
     width: auto !important;
     max-width: 100% !important;
@@ -1686,16 +1696,20 @@ svg {
     float: left !important;
   }
 
-  #tab-invoices .custom-table td:nth-child(9) {
+  #tab-invoices .custom-table td:nth-child(8) {
     margin-inline-start: 0.35rem !important;
+  }
+
+  #tab-invoices .custom-table td:nth-child(9) {
+    width: 100% !important;
+  }
+
+  #tab-invoices .custom-table td:nth-child(9) > div {
+    justify-content: flex-start !important;
   }
 
   #tab-invoices .custom-table td:nth-child(10) {
     width: 100% !important;
-  }
-
-  #tab-invoices .custom-table td:nth-child(10) > div {
-    justify-content: flex-start !important;
   }
 
   .dashboard-charts-grid,
@@ -2294,11 +2308,10 @@ svg {
             </div>
 
             <div class="table-responsive">
-              <table class="custom-table">
+              <table id="invoices-table" class="custom-table">
                 <thead>
                   <tr>
-                    <th>رقم الفاتورة</th>
-                    <th>التاريخ والوقت</th>
+                    <th>رقم الفاتورة والتاريخ والوقت</th>
                     <th>العميل</th>
                     <th>الأصناف المباعة</th>
                     <th>صافي القيمة</th>
@@ -2307,7 +2320,6 @@ svg {
                     <th>المدفوع</th>
                     <th>المتبقي</th>
                     <th>مندوب المبيعات</th>
-                    <th>الحالة</th>
                     <th>إجراءات</th>
                   </tr>
                 </thead>
@@ -3943,7 +3955,7 @@ svg {
   <script src="js/materials.js?v=3.22"></script>
   <script src="js/products.js?v=3.22"></script>
   <script src="js/pos.js?v=3.27"></script>
-  <script src="js/invoices.js?v=3.27"></script>
+  <script src="js/invoices.js?v=3.28"></script>
   <script src="js/inventory.js?v=3.22"></script>
   <script src="js/sales-reps.js?v=3.23"></script>
   <script src="js/customers.js?v=1.1"></script>

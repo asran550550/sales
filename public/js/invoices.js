@@ -96,7 +96,7 @@ const InvoicesManager = {
     if (filtered.length === 0) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="12" style="text-align:center; padding: 2.5rem; color:var(--text-muted);">
+          <td colspan="11" style="text-align:center; padding: 2.5rem; color:var(--text-muted);">
             لا توجد فواتير مطابقة
           </td>
         </tr>
@@ -123,8 +123,10 @@ const InvoicesManager = {
 
       return `
         <tr style="${isRefunded ? 'opacity: 0.7; background-color: #fff1f2;' : ''}">
-          <td><strong style="color:var(--primary-dark);">${inv.invoiceNumber}</strong></td>
-          <td style="font-size:0.8rem; color:var(--text-secondary);">${dateStr}</td>
+          <td>
+            <strong style="color:var(--primary-dark);">${inv.invoiceNumber}</strong>
+            <div style="font-size:0.78rem; color:var(--text-secondary); margin-top:.15rem;">${dateStr}</div>
+          </td>
           <td>
             <strong>${inv.customerName}</strong>
             ${inv.customerPhone ? `<div style="font-size:0.75rem; color:var(--text-muted);">${inv.customerPhone}</div>` : ''}
@@ -156,11 +158,6 @@ const InvoicesManager = {
           <td><strong style="color:${remainingAmount > 0 ? 'var(--danger)' : 'var(--success)'};">${remainingAmount.toFixed(2)} ${curr}</strong></td>
           <td>
             ${inv.salesRepName ? `<strong>${inv.salesRepName}</strong><div style="font-size:.72rem;color:var(--success);">عمولة: ${(inv.status === 'refunded' ? 0 : Math.max(0, (Number(inv.netProfit) || 0) * 0.20)).toFixed(2)} ${curr}</div>` : '<span class="badge badge-secondary">بدون مندوب</span>'}
-          </td>
-          <td>
-            <span class="badge ${isRefunded ? 'badge-danger' : 'badge-success'}">
-              ${isRefunded ? 'مسترجعة' : 'مكتملة'}
-            </span>
           </td>
           <td>
             <div style="display:flex; flex-wrap:wrap; gap: 0.35rem;">
