@@ -72,6 +72,8 @@ const POS = {
     if (btnConfirmPayNoPrint) {
       btnConfirmPayNoPrint.addEventListener('click', () => this.processSale(false));
     }
+    document.getElementById('checkout-payment-method')?.addEventListener('change', () => this.updateCheckoutPaidAmount());
+    document.getElementById('checkout-paid-amount')?.addEventListener('input', () => this.updateCheckoutRemaining());
   },
 
   renderCategories() {
@@ -285,16 +287,43 @@ const POS = {
 
     const subtotal = this.cart.reduce((sum, it) => sum + (it.unitPrice * it.quantity), 0);
     const discount = parseFloat(document.getElementById('pos-discount').value) || 0;
-    const total = Math.max(0, subtotal - discount);
+    let taxAmount = 0;
+    if (config.taxEnabled && config.taxPercentage > 0) {
+      taxAmount = Math.max(0, (subtotal - discount) * (config.taxPercentage / 100));
+    }
+    const total = Math.max(0, subtotal - discount + taxAmount);
 
     document.getElementById('checkout-modal-total').textContent = `${total.toFixed(2)} ${curr}`;
     document.getElementById('checkout-customer-name').value = 'عميل نقدي';
     document.getElementById('checkout-customer-phone').value = '';
     document.getElementById('checkout-payment-method').value = 'cash';
+    const paidInput = document.getElementById('checkout-paid-amount');
+    if (paidInput) {
+      paidInput.value = total.toFixed(2);
+      paidInput.max = total.toFixed(2);
+    }
+    this.checkoutTotal = total;
+    this.updateCheckoutRemaining();
     document.getElementById('checkout-notes').value = '';
     await this.populateSalesReps();
 
     App.openModal('modal-checkout');
+  },
+
+  updateCheckoutPaidAmount() {
+    const method = document.getElementById('checkout-payment-method')?.value;
+    const paidInput = document.getElementById('checkout-paid-amount');
+    if (paidInput) paidInput.value = method === 'credit' ? '0.00' : (this.checkoutTotal || 0).toFixed(2);
+    this.updateCheckoutRemaining();
+  },
+
+  updateCheckoutRemaining() {
+    const paidInput = document.getElementById('checkout-paid-amount');
+    const remainingInput = document.getElementById('checkout-remaining-amount');
+    if (!paidInput || !remainingInput) return;
+    const paid = Math.max(0, Number(paidInput.value) || 0);
+    const remaining = Math.max(0, (this.checkoutTotal || 0) - paid);
+    remainingInput.value = remaining.toFixed(2);
   },
 
   async populateSalesReps() {
@@ -312,6 +341,7 @@ const POS = {
     const customerName = document.getElementById('checkout-customer-name').value.trim() || 'عميل نقدي';
     const customerPhone = document.getElementById('checkout-customer-phone').value.trim();
     const paymentMethod = document.getElementById('checkout-payment-method').value;
+    const paidAmount = Number(document.getElementById('checkout-paid-amount')?.value) || 0;
     const notes = document.getElementById('checkout-notes').value.trim();
     const discount = parseFloat(document.getElementById('pos-discount').value) || 0;
     const repSelect = document.getElementById('checkout-sales-rep');
@@ -328,10 +358,15 @@ const POS = {
     }
 
     try {
+      const saleTotal = Math.max(0, subtotal - discount + taxAmount);
+      if (paidAmount < 0 || paidAmount > saleTotal) {
+        throw new Error(`المبلغ المدفوع يجب أن يكون بين صفر و ${saleTotal.toFixed(2)}`);
+      }
       const invoice = await db.createInvoice({
         customerName,
         customerPhone,
         paymentMethod,
+        paidAmount,
         discount,
         taxAmount,
         notes,
@@ -451,6 +486,14 @@ const POS = {
           <div style="display:flex; justify-content:space-between; margin-top:4px; font-size:14px; font-weight:bold;">
             <span>الصافي المطلوب:</span>
             <span>${(invoice.total).toFixed(2)} ${curr}</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; margin-top:4px; font-size:12px; color:#166534;">
+            <span>المدفوع:</span>
+            <span>${(Number(invoice.paidAmount) || 0).toFixed(2)} ${curr}</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; margin-top:4px; font-size:12px; color:#b91c1c;">
+            <span>المتبقي:</span>
+            <span>${Math.max(0, (Number(invoice.total) || 0) - (Number(invoice.paidAmount) || 0)).toFixed(2)} ${curr}</span>
           </div>
         </div>
 

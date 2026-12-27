@@ -103,6 +103,9 @@ async function ensureTables() {
       salesRepId INTEGER,
       salesRepName TEXT,
       commissionAmount REAL,
+      paidAmount REAL DEFAULT 0,
+      paymentStatus TEXT DEFAULT 'unpaid',
+      paymentHistory TEXT DEFAULT '[]',
       status TEXT,
       notes TEXT
     );
@@ -133,6 +136,9 @@ async function ensureTables() {
     "ALTER TABLE invoices ADD COLUMN salesRepId INTEGER",
     "ALTER TABLE invoices ADD COLUMN salesRepName TEXT",
     "ALTER TABLE invoices ADD COLUMN commissionAmount REAL",
+    "ALTER TABLE invoices ADD COLUMN paidAmount REAL",
+    "ALTER TABLE invoices ADD COLUMN paymentStatus TEXT",
+    "ALTER TABLE invoices ADD COLUMN paymentHistory TEXT",
     "ALTER TABLE sales_reps ADD COLUMN commissionPaid REAL DEFAULT 0"
   ]) {
     try {
@@ -155,6 +161,23 @@ async function ensureTables() {
      SET commissionAmount = CASE
        WHEN status != 'refunded' AND salesRepId IS NOT NULL THEN MAX(0, netProfit * 0.20)
        ELSE 0
+     END`
+  );
+  await client.execute(
+    `UPDATE invoices
+     SET paidAmount = CASE
+       WHEN paidAmount IS NULL THEN CASE WHEN paymentMethod = 'credit' THEN 0 ELSE total END
+       ELSE MIN(MAX(0, paidAmount), MAX(0, total))
+     END,
+     paymentHistory = CASE WHEN paymentHistory IS NULL OR TRIM(paymentHistory) = '' THEN '[]' ELSE paymentHistory END`
+  );
+  await client.execute(
+    `UPDATE invoices
+     SET paymentStatus = CASE
+       WHEN status = 'refunded' THEN 'refunded'
+       WHEN paidAmount >= total AND total > 0 THEN 'paid'
+       WHEN paidAmount > 0 THEN 'partial'
+       ELSE 'unpaid'
      END`
   );
 
@@ -359,6 +382,15 @@ function formatRow(row, jsonFields = []) {
     }
   }
   return obj;
+}
+
+function getInvoicePaymentState(invoice) {
+  if (invoice && invoice.status === 'refunded') return 'refunded';
+  const total = Math.max(0, Number(invoice?.total) || 0);
+  const paid = Math.max(0, Math.min(total, Number(invoice?.paidAmount) || 0));
+  if (paid >= total && total > 0) return 'paid';
+  if (paid > 0) return 'partial';
+  return 'unpaid';
 }
 
 function normalizeGramTerminology(value) {
@@ -846,7 +878,14 @@ ${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
     if (resource === 'invoices') {
       if (req.method === 'GET') {
         const result = await client.execute("SELECT * FROM invoices ORDER BY id DESC");
-        return res.json(result.rows.map(r => formatRow(r, ['items'])));
+        return res.json(result.rows.map(r => {
+          const invoice = formatRow(r, ['items', 'paymentHistory']);
+          invoice.paidAmount = Math.max(0, Math.min(Number(invoice.total) || 0, Number(invoice.paidAmount) || 0));
+          invoice.remainingAmount = Math.max(0, (Number(invoice.total) || 0) - invoice.paidAmount);
+          if (!Array.isArray(invoice.paymentHistory)) invoice.paymentHistory = [];
+          invoice.paymentStatus = getInvoicePaymentState(invoice);
+          return invoice;
+        }));
       }
 
       // Permanently delete invoice
@@ -866,6 +905,59 @@ ${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
 
         await client.execute({ sql: "DELETE FROM invoices WHERE id = ?", args: [Number(idOrSub)] });
         return res.json({ success: true });
+      }
+
+      if (req.method === 'POST' && idOrSub && subAction === 'payment') {
+        const tx = await client.transaction('write');
+        try {
+          const invoiceId = Number(idOrSub);
+          const invRes = await tx.execute({ sql: "SELECT * FROM invoices WHERE id = ?", args: [invoiceId] });
+          if (!invRes.rows.length) {
+            await tx.rollback();
+            return res.status(404).json({ error: 'الفاتورة غير موجودة' });
+          }
+          const invoice = formatRow(invRes.rows[0], ['items', 'paymentHistory']);
+          if (invoice.status === 'refunded') {
+            await tx.rollback();
+            return res.status(400).json({ error: 'لا يمكن تسجيل دفعة لفاتورة مسترجعة' });
+          }
+          const amount = Math.round(Number(req.body?.amount) * 100) / 100;
+          if (!Number.isFinite(amount) || amount <= 0) {
+            await tx.rollback();
+            return res.status(400).json({ error: 'أدخل مبلغ دفعة صحيحاً أكبر من صفر' });
+          }
+          const total = Math.round((Number(invoice.total) || 0) * 100) / 100;
+          const paidBefore = Math.max(0, Math.min(total, Math.round((Number(invoice.paidAmount) || 0) * 100) / 100));
+          const remaining = Math.max(0, Math.round((total - paidBefore) * 100) / 100);
+          if (amount > remaining) {
+            await tx.rollback();
+            return res.status(400).json({ error: `المبلغ أكبر من المتبقي (${remaining.toFixed(2)})` });
+          }
+          const paidAmount = Math.round((paidBefore + amount) * 100) / 100;
+          const paymentStatus = paidAmount >= total && total > 0 ? 'paid' : 'partial';
+          const history = Array.isArray(invoice.paymentHistory) ? invoice.paymentHistory : [];
+          history.push({
+            amount,
+            method: String(req.body?.method || 'cash'),
+            date: new Date().toISOString(),
+            note: String(req.body?.note || '')
+          });
+          await tx.execute({
+            sql: "UPDATE invoices SET paidAmount=?, paymentStatus=?, paymentHistory=? WHERE id=?",
+            args: [paidAmount, paymentStatus, JSON.stringify(history), invoiceId]
+          });
+          await tx.commit();
+          return res.json({
+            success: true,
+            paidAmount,
+            remainingAmount: Math.max(0, Math.round((total - paidAmount) * 100) / 100),
+            paymentStatus,
+            paymentHistory: history
+          });
+        } catch (err) {
+          await tx.rollback();
+          throw err;
+        }
       }
 
       if (req.method === 'PUT' && idOrSub) {
@@ -988,9 +1080,11 @@ ${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
           const total = Math.max(0, subtotal - normalizedDiscount + normalizedTax);
           const netProfit = total - totalCost;
           const commissionAmount = normalizedRepId ? Math.max(0, netProfit * 0.20) : 0;
+          const paidAmount = Math.max(0, Math.min(total, Number(invoice.paidAmount) || 0));
+          const paymentStatus = getInvoicePaymentState({ ...invoice, total, paidAmount });
 
           await tx.execute({
-            sql: `UPDATE invoices SET customerName=?, customerPhone=?, paymentMethod=?, items=?, subtotal=?, discount=?, taxAmount=?, total=?, totalCost=?, netProfit=?, salesRepId=?, salesRepName=?, commissionAmount=?, notes=? WHERE id=?`,
+            sql: `UPDATE invoices SET customerName=?, customerPhone=?, paymentMethod=?, items=?, subtotal=?, discount=?, taxAmount=?, total=?, totalCost=?, netProfit=?, salesRepId=?, salesRepName=?, commissionAmount=?, paidAmount=?, paymentStatus=?, notes=? WHERE id=?`,
             args: [
               String(customerName || 'عميل نقدي'),
               String(customerPhone || ''),
@@ -1005,6 +1099,8 @@ ${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
               normalizedRepId,
               salesRepName,
               commissionAmount,
+              paidAmount,
+              paymentStatus,
               String(notes || ''),
               invoiceId
             ]
@@ -1012,7 +1108,11 @@ ${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
 
           const updatedRes = await tx.execute({ sql: "SELECT * FROM invoices WHERE id = ?", args: [invoiceId] });
           await tx.commit();
-          return res.json(formatRow(updatedRes.rows[0], ['items']));
+          const updatedInvoice = formatRow(updatedRes.rows[0], ['items', 'paymentHistory']);
+          updatedInvoice.paidAmount = Math.max(0, Math.min(Number(updatedInvoice.total) || 0, Number(updatedInvoice.paidAmount) || 0));
+          updatedInvoice.remainingAmount = Math.max(0, (Number(updatedInvoice.total) || 0) - updatedInvoice.paidAmount);
+          if (!Array.isArray(updatedInvoice.paymentHistory)) updatedInvoice.paymentHistory = [];
+          return res.json(updatedInvoice);
         } catch (err) {
           await tx.rollback();
           throw err;
@@ -1035,7 +1135,7 @@ ${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
         }
 
         await client.execute({
-          sql: "UPDATE invoices SET status = 'refunded', notes = notes || ' [مسترجعة]' WHERE id = ?",
+          sql: "UPDATE invoices SET status = 'refunded', paymentStatus = 'refunded', notes = notes || ' [مسترجعة]' WHERE id = ?",
           args: [inv.id]
         });
 
@@ -1044,7 +1144,7 @@ ${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
 
       // Create invoice
       if (req.method === 'POST') {
-        const { items, customerName, customerPhone, paymentMethod, discount = 0, taxAmount = 0, notes = '', salesRepId = null, salesRepName = '' } = req.body;
+        const { items, customerName, customerPhone, paymentMethod, paidAmount, discount = 0, taxAmount = 0, notes = '', salesRepId = null, salesRepName = '' } = req.body;
         if (!items || items.length === 0) return res.status(400).json({ error: 'لا توجد أصناف في الفاتورة' });
 
         const prodsRes = await client.execute("SELECT * FROM products");
@@ -1089,6 +1189,11 @@ ${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
         const total = Math.max(0, subtotal - discount + (taxAmount || 0));
         const netProfit = total - totalCost;
         const commissionAmount = salesRepId ? Math.max(0, netProfit * 0.20) : 0;
+        const normalizedPaid = Math.max(0, Math.min(total, Number(paidAmount ?? (paymentMethod === 'credit' ? 0 : total)) || 0));
+        const paymentStatus = normalizedPaid >= total && total > 0 ? 'paid' : normalizedPaid > 0 ? 'partial' : 'unpaid';
+        const initialPaymentHistory = normalizedPaid > 0
+          ? [{ amount: normalizedPaid, method: paymentMethod || 'cash', date: new Date().toISOString(), note: 'دفعة عند إنشاء الفاتورة' }]
+          : [];
 
         // Deduct products
         for (const it of items) {
@@ -1100,9 +1205,9 @@ ${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
 
         // Insert invoice
         const insRes = await client.execute({
-          sql: `INSERT INTO invoices (invoiceNumber, date, customerName, customerPhone, paymentMethod, items, subtotal, discount, taxAmount, total, totalCost, netProfit, salesRepId, salesRepName, commissionAmount, status, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [invoiceNumber, new Date().toISOString(), customerName || 'عميل نقدي', customerPhone || '', paymentMethod || 'cash', JSON.stringify(finalItems), subtotal, discount, taxAmount, total, totalCost, netProfit, salesRepId ? Number(salesRepId) : null, salesRepName || '', commissionAmount, 'completed', notes]
+          sql: `INSERT INTO invoices (invoiceNumber, date, customerName, customerPhone, paymentMethod, items, subtotal, discount, taxAmount, total, totalCost, netProfit, salesRepId, salesRepName, commissionAmount, paidAmount, paymentStatus, paymentHistory, status, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [invoiceNumber, new Date().toISOString(), customerName || 'عميل نقدي', customerPhone || '', paymentMethod || 'cash', JSON.stringify(finalItems), subtotal, discount, taxAmount, total, totalCost, netProfit, salesRepId ? Number(salesRepId) : null, salesRepName || '', commissionAmount, normalizedPaid, paymentStatus, JSON.stringify(initialPaymentHistory), 'completed', notes]
         });
 
         // Update config
@@ -1114,7 +1219,11 @@ ${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
 
         const newId = Number(insRes.lastInsertRowid);
         const created = await client.execute({ sql: "SELECT * FROM invoices WHERE id = ?", args: [newId] });
-        return res.status(201).json(formatRow(created.rows[0], ['items']));
+        const createdInvoice = formatRow(created.rows[0], ['items', 'paymentHistory']);
+        createdInvoice.paidAmount = Math.max(0, Math.min(Number(createdInvoice.total) || 0, Number(createdInvoice.paidAmount) || 0));
+        createdInvoice.remainingAmount = Math.max(0, (Number(createdInvoice.total) || 0) - createdInvoice.paidAmount);
+        if (!Array.isArray(createdInvoice.paymentHistory)) createdInvoice.paymentHistory = [];
+        return res.status(201).json(createdInvoice);
       }
     }
 
@@ -1168,7 +1277,7 @@ ${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
             materials: mats.rows,
             products: prods.rows.map(r => formatRow(r, ['ingredients'])),
             production: prodsLog.rows.map(r => formatRow(r, ['deductedMaterials'])),
-            invoices: invs.rows.map(r => formatRow(r, ['items'])),
+            invoices: invs.rows.map(r => formatRow(r, ['items', 'paymentHistory'])),
             settings: sets.rows.map(r => ({ key: r.key, value: JSON.parse(r.value) })),
             salesReps: reps.rows
           }
@@ -1222,10 +1331,11 @@ ${JSON.stringify(orderedSnapshot).slice(0, 80000)}`;
 
         for (const i of invoices) {
           const itStr = typeof i.items === 'string' ? i.items : JSON.stringify(i.items || []);
+          const historyStr = typeof i.paymentHistory === 'string' ? i.paymentHistory : JSON.stringify(i.paymentHistory || []);
           await client.execute({
-            sql: `INSERT OR REPLACE INTO invoices (id, invoiceNumber, date, customerName, customerPhone, paymentMethod, items, subtotal, discount, taxAmount, total, totalCost, netProfit, salesRepId, salesRepName, commissionAmount, status, notes)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            args: [i.id, i.invoiceNumber, i.date || new Date().toISOString(), i.customerName, i.customerPhone, i.paymentMethod, itStr, i.subtotal, i.discount, i.taxAmount, i.total, i.totalCost, i.netProfit, i.salesRepId || null, i.salesRepName || '', i.commissionAmount || 0, i.status, i.notes]
+            sql: `INSERT OR REPLACE INTO invoices (id, invoiceNumber, date, customerName, customerPhone, paymentMethod, items, subtotal, discount, taxAmount, total, totalCost, netProfit, salesRepId, salesRepName, commissionAmount, paidAmount, paymentStatus, paymentHistory, status, notes)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            args: [i.id, i.invoiceNumber, i.date || new Date().toISOString(), i.customerName, i.customerPhone, i.paymentMethod, itStr, i.subtotal, i.discount, i.taxAmount, i.total, i.totalCost, i.netProfit, i.salesRepId || null, i.salesRepName || '', i.commissionAmount || 0, i.paidAmount || 0, i.paymentStatus || 'unpaid', historyStr, i.status, i.notes]
           });
         }
 

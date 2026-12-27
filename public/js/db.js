@@ -153,10 +153,25 @@ class CosmeticsDB {
         (event.target.result || []).forEach(invoice => {
           if (invoice.status === 'refunded') {
             invoice.commissionAmount = 0;
+            invoice.paymentStatus = 'refunded';
           } else if (invoice.salesRepId) {
             invoice.commissionAmount = Math.max(0, (Number(invoice.netProfit) || 0) * 0.20);
           } else {
             invoice.commissionAmount = 0;
+          }
+          const total = Math.max(0, Number(invoice.total) || 0);
+          if (invoice.paidAmount == null) {
+            invoice.paidAmount = invoice.paymentMethod === 'credit' ? 0 : total;
+          } else {
+            invoice.paidAmount = Math.max(0, Math.min(total, Number(invoice.paidAmount) || 0));
+          }
+          if (!Array.isArray(invoice.paymentHistory)) invoice.paymentHistory = [];
+          if (!invoice.paymentStatus) {
+            invoice.paymentStatus = invoice.status === 'refunded'
+              ? 'refunded'
+              : invoice.paidAmount >= total && total > 0 ? 'paid'
+              : invoice.paidAmount > 0 ? 'partial'
+              : 'unpaid';
           }
           invoiceStore.put(invoice);
         });
@@ -531,7 +546,7 @@ class CosmeticsDB {
       }
       return await res.json();
     }
-    const { items, customerName, customerPhone, paymentMethod, discount = 0, taxAmount = 0, notes = '', salesRepId = null, salesRepName = '' } = invoiceData;
+    const { items, customerName, customerPhone, paymentMethod, paidAmount, discount = 0, taxAmount = 0, notes = '', salesRepId = null, salesRepName = '' } = invoiceData;
 
     if (!items || items.length === 0) {
       throw new Error('لا توجد أصناف في الفاتورة');
@@ -578,6 +593,11 @@ class CosmeticsDB {
     const total = Math.max(0, subtotal - discount + (taxAmount || 0));
     const netProfit = total - totalCost;
     const commissionAmount = salesRepId ? Math.max(0, netProfit * 0.20) : 0;
+    const normalizedPaid = Math.max(0, Math.min(total, Number(paidAmount ?? (paymentMethod === 'credit' ? 0 : total)) || 0));
+    const paymentStatus = normalizedPaid >= total && total > 0 ? 'paid' : normalizedPaid > 0 ? 'partial' : 'unpaid';
+    const paymentHistory = normalizedPaid > 0
+      ? [{ amount: normalizedPaid, method: paymentMethod || 'cash', date: new Date().toISOString(), note: 'دفعة عند إنشاء الفاتورة' }]
+      : [];
 
     const invoiceRecord = {
       invoiceNumber,
@@ -595,6 +615,9 @@ class CosmeticsDB {
       salesRepId: salesRepId ? Number(salesRepId) : null,
       salesRepName: salesRepName || '',
       commissionAmount,
+      paidAmount: normalizedPaid,
+      paymentStatus,
+      paymentHistory,
       status: 'completed',
       notes
     };
@@ -649,6 +672,7 @@ class CosmeticsDB {
     }
 
     invoice.status = 'refunded';
+    invoice.paymentStatus = 'refunded';
     invoice.refundDate = new Date().toISOString();
     invoice.refundReason = reason || 'إرجاع بناءً على رغبة العميل';
     invStore.put(invoice);
@@ -754,6 +778,10 @@ class CosmeticsDB {
 
     const total = Math.max(0, subtotal - Number(discount) + Number(taxAmount));
     const netProfit = total - totalCost;
+    const paidAmount = Math.max(0, Math.min(total, Number(invoice.paidAmount) || 0));
+    const paymentStatus = invoice.status === 'refunded'
+      ? 'refunded'
+      : paidAmount >= total && total > 0 ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid';
     const updatedInvoice = {
       ...invoice,
       customerName: String(customerName || 'عميل نقدي'),
@@ -769,6 +797,9 @@ class CosmeticsDB {
       salesRepId: normalizedRepId,
       salesRepName,
       commissionAmount: normalizedRepId ? Math.max(0, netProfit * 0.20) : 0,
+      paidAmount,
+      paymentStatus,
+      paymentHistory: Array.isArray(invoice.paymentHistory) ? invoice.paymentHistory : [],
       notes: String(notes || ''),
       updatedAt: this.nextInvoiceUpdatedAt(invoice.updatedAt)
     };
@@ -823,6 +854,56 @@ class CosmeticsDB {
   nextInvoiceUpdatedAt(previousValue) {
     const previousTime = Date.parse(previousValue || '');
     return new Date(Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)).toISOString();
+  }
+
+  async recordInvoicePayment(invoiceId, amount, method = 'cash', note = '') {
+    await this._ensureDb();
+    const normalizedAmount = Math.round(Number(amount) * 100) / 100;
+    if (!Number.isFinite(normalizedAmount) || normalizedAmount <= 0) {
+      throw new Error('أدخل مبلغ دفعة صحيحاً أكبر من صفر');
+    }
+
+    if (this.useApi) {
+      const res = await fetch(`/api/invoices/${invoiceId}/payment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: normalizedAmount, method, note })
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'تعذر تسجيل دفعة الفاتورة');
+      return result;
+    }
+
+    const invoice = await this.getById('invoices', invoiceId);
+    if (!invoice) throw new Error('الفاتورة غير موجودة');
+    if (invoice.status === 'refunded') throw new Error('لا يمكن تسجيل دفعة لفاتورة مسترجعة');
+    const total = Math.round((Number(invoice.total) || 0) * 100) / 100;
+    const paidBefore = Math.max(0, Math.min(total, Math.round((Number(invoice.paidAmount) || 0) * 100) / 100));
+    const remaining = Math.max(0, Math.round((total - paidBefore) * 100) / 100);
+    if (normalizedAmount > remaining) throw new Error(`المبلغ أكبر من المتبقي (${remaining.toFixed(2)})`);
+
+    const paidAmount = Math.round((paidBefore + normalizedAmount) * 100) / 100;
+    const paymentHistory = Array.isArray(invoice.paymentHistory) ? [...invoice.paymentHistory] : [];
+    paymentHistory.push({
+      amount: normalizedAmount,
+      method: String(method || 'cash'),
+      date: new Date().toISOString(),
+      note: String(note || '')
+    });
+    const updatedInvoice = {
+      ...invoice,
+      paidAmount,
+      paymentStatus: paidAmount >= total && total > 0 ? 'paid' : 'partial',
+      paymentHistory
+    };
+    await this.update('invoices', updatedInvoice);
+    return {
+      success: true,
+      paidAmount,
+      remainingAmount: Math.max(0, Math.round((total - paidAmount) * 100) / 100),
+      paymentStatus: updatedInvoice.paymentStatus,
+      paymentHistory
+    };
   }
 
   async deleteInvoice(invoiceId) {

@@ -78,7 +78,11 @@ const InvoicesManager = {
     let filtered = [...list].sort((a, b) => new Date(b.date) - new Date(a.date));
 
     if (this.statusFilter !== 'all') {
-      filtered = filtered.filter(i => i.status === this.statusFilter);
+      if (['unpaid', 'partial', 'paid'].includes(this.statusFilter)) {
+        filtered = filtered.filter(i => this.getPaymentState(i) === this.statusFilter);
+      } else {
+        filtered = filtered.filter(i => i.status === this.statusFilter);
+      }
     }
 
     if (this.searchQuery) {
@@ -92,7 +96,7 @@ const InvoicesManager = {
     if (filtered.length === 0) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="10" style="text-align:center; padding: 2.5rem; color:var(--text-muted);">
+          <td colspan="12" style="text-align:center; padding: 2.5rem; color:var(--text-muted);">
             لا توجد فواتير مطابقة
           </td>
         </tr>
@@ -102,6 +106,9 @@ const InvoicesManager = {
 
     tbody.innerHTML = filtered.map(inv => {
       const isRefunded = inv.status === 'refunded';
+      const paymentState = this.getPaymentState(inv);
+      const paidAmount = this.getPaidAmount(inv);
+      const remainingAmount = Math.max(0, (Number(inv.total) || 0) - paidAmount);
       const dateStr = new Date(inv.date).toLocaleDateString('ar-EG', {
         year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
       });
@@ -137,7 +144,16 @@ const InvoicesManager = {
               ${isRefunded ? '0.00' : `+${(inv.netProfit || 0).toFixed(2)} ${curr}`}
             </span>
           </td>
-          <td><span class="badge badge-secondary">${paymentText}</span></td>
+          <td>
+            <span class="badge badge-secondary">${paymentText}</span>
+            <div style="margin-top:.25rem;">
+              <span class="badge ${paymentState === 'paid' ? 'badge-success' : paymentState === 'partial' ? 'badge-warning' : 'badge-danger'}">
+                ${paymentState === 'paid' ? 'مدفوعة بالكامل' : paymentState === 'partial' ? 'مدفوعة جزئيًا' : 'غير مدفوعة'}
+              </span>
+            </div>
+          </td>
+          <td><strong style="color:var(--success);">${paidAmount.toFixed(2)} ${curr}</strong></td>
+          <td><strong style="color:${remainingAmount > 0 ? 'var(--danger)' : 'var(--success)'};">${remainingAmount.toFixed(2)} ${curr}</strong></td>
           <td>
             ${inv.salesRepName ? `<strong>${inv.salesRepName}</strong><div style="font-size:.72rem;color:var(--success);">عمولة: ${(inv.status === 'refunded' ? 0 : Math.max(0, (Number(inv.netProfit) || 0) * 0.20)).toFixed(2)} ${curr}</div>` : '<span class="badge badge-secondary">بدون مندوب</span>'}
           </td>
@@ -151,6 +167,11 @@ const InvoicesManager = {
               <button class="btn btn-sm btn-secondary" onclick="InvoicesManager.viewInvoice(${inv.id})" title="عرض التفاصيل">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
               </button>
+              ${!isRefunded && paymentState !== 'paid' ? `
+                <button class="btn btn-sm btn-primary" onclick="InvoicesManager.recordPayment(${inv.id})" title="تسجيل دفعة">
+                  دفع
+                </button>
+              ` : ''}
               <button class="btn btn-sm btn-primary" onclick="InvoicesManager.reprintThermal(${inv.id})" title="طباعة إيصال حراري">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
               </button>
@@ -172,6 +193,42 @@ const InvoicesManager = {
         </tr>
       `;
     }).join('');
+  },
+
+  getPaidAmount(invoice) {
+    const total = Math.max(0, Number(invoice?.total) || 0);
+    return Math.max(0, Math.min(total, Number(invoice?.paidAmount) || 0));
+  },
+
+  getPaymentState(invoice) {
+    if (invoice?.status === 'refunded') return 'refunded';
+    const total = Math.max(0, Number(invoice?.total) || 0);
+    const paid = this.getPaidAmount(invoice);
+    if (paid >= total && total > 0) return 'paid';
+    if (paid > 0) return 'partial';
+    return 'unpaid';
+  },
+
+  async recordPayment(id) {
+    const invoice = await db.getById('invoices', id);
+    if (!invoice) return;
+    const state = this.getPaymentState(invoice);
+    if (state === 'paid' || state === 'refunded') {
+      App.toast(state === 'refunded' ? 'لا يمكن دفع فاتورة مسترجعة' : 'الفاتورة مدفوعة بالكامل', 'info');
+      return;
+    }
+    const paid = this.getPaidAmount(invoice);
+    const remaining = Math.max(0, (Number(invoice.total) || 0) - paid);
+    const amount = prompt(`المبلغ المتبقي: ${remaining.toFixed(2)}\nأدخل مبلغ الدفعة`, remaining.toFixed(2));
+    if (amount === null) return;
+    try {
+      await db.recordInvoicePayment(id, amount, invoice.paymentMethod || 'cash', 'دفعة لاحقة');
+      App.toast('تم تسجيل الدفعة وخصمها من رصيد الفاتورة', 'success');
+      await this.render();
+      if (window.App) await App.updateDashboard();
+    } catch (err) {
+      App.toast(err.message || 'تعذر تسجيل الدفعة', 'error');
+    }
   },
 
   escapeHtml(value) {
@@ -322,9 +379,10 @@ const InvoicesManager = {
     document.getElementById('inv-detail-num').textContent = inv.invoiceNumber;
     document.getElementById('inv-detail-date').textContent = new Date(inv.date).toLocaleString('ar-EG');
     document.getElementById('inv-detail-customer').textContent = `${inv.customerName} ${inv.customerPhone ? '(' + inv.customerPhone + ')' : ''}`;
-    document.getElementById('inv-detail-status').innerHTML = inv.status === 'refunded' 
-      ? '<span class="badge badge-danger">فاتورة مسترجعة وملغية</span>' 
-      : '<span class="badge badge-success">فاتورة مكتملة</span>';
+    const paymentState = this.getPaymentState(inv);
+    document.getElementById('inv-detail-status').innerHTML = inv.status === 'refunded'
+      ? '<span class="badge badge-danger">فاتورة مسترجعة وملغية</span>'
+      : `<span class="badge ${paymentState === 'paid' ? 'badge-success' : paymentState === 'partial' ? 'badge-warning' : 'badge-danger'}">${paymentState === 'paid' ? 'مدفوعة بالكامل' : paymentState === 'partial' ? 'مدفوعة جزئيًا' : 'غير مدفوعة'}</span>`;
     const commission = inv.status === 'refunded' ? 0 : Math.max(0, (Number(inv.netProfit) || 0) * 0.20);
     document.getElementById('inv-detail-customer').textContent =
       `${inv.customerName} ${inv.customerPhone ? '(' + inv.customerPhone + ')' : ''}` +
@@ -347,6 +405,10 @@ const InvoicesManager = {
     document.getElementById('inv-detail-tax').textContent = `${(inv.taxAmount || 0).toFixed(2)} ${curr}`;
     document.getElementById('inv-detail-total').textContent = `${(inv.total || 0).toFixed(2)} ${curr}`;
     document.getElementById('inv-detail-profit').textContent = `${(inv.netProfit || 0).toFixed(2)} ${curr}`;
+    const paidAmount = this.getPaidAmount(inv);
+    const remainingAmount = Math.max(0, (Number(inv.total) || 0) - paidAmount);
+    document.getElementById('inv-detail-paid').textContent = `${paidAmount.toFixed(2)} ${curr}`;
+    document.getElementById('inv-detail-remaining').textContent = `${remainingAmount.toFixed(2)} ${curr}`;
 
     const printBtn = document.getElementById('btn-modal-reprint');
     if (printBtn) {
